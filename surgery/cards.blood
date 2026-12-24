@@ -1,0 +1,110 @@
+/// Charts for the next patient. Pick one up and slap it on the table.
+namespace surgery
+
+const CARD_W: f32 = 0.168
+const CARD_H: f32 = 0.228
+
+struct Cards {
+    face: Vec<bxr.Entity> = []
+    back: Vec<bxr.Entity> = []
+    count: u32 = 0
+    pos: [math.Vec3;3] = [math.Vec3.ZERO;3]
+    rot: [math.Quat;3] = [math.Quat.IDENTITY;3]
+    held: [u32;3] = [NONE;3]
+    grow: f32 = 0.0
+    /// One-based, for a single frame.
+    chosen: u32 = 0
+}
+
+fn Cards.new(mut w: bxr.World, pal: Palette) -> Cards {
+    let c = Cards {}
+    let sheet = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT,texture:11,params:math.Vec4.new(1.0,0.0,0.0,0.0) })
+    let m = model(12)
+    m.box(v(0.0,0.0,-0.004),v(CARD_W+0.018,CARD_H+0.026,0.006),0x6b4a31,ENAMEL,0.002)
+    m.box(v(0.0,CARD_H*0.5+0.004,0.003),v(0.060,0.022,0.010),SILVER,METAL,0.003)
+    m.rod(v(-0.024,CARD_H*0.5+0.016,0.003),v(0.024,CARD_H*0.5+0.016,0.003),0.005,SILVER,METAL)
+    let board = mesh_of(mut w,move m)
+    for i in 0..3u64 {
+        let q = bxr.geo.quad(1.0,1.0)
+        for k in 0..q.vertex_count() {
+            q.verts[k*8+6] = (q.verts[k*8+6]+i.to_f32())/3.0
+            q.verts[k*8+7] = 1.0-q.verts[k*8+7]
+        }
+        c.face.push(w.spawn(w.mesh(move q),sheet,math.Vec3.ZERO))
+        c.back.push(w.spawn(board,pal.paint,math.Vec3.ZERO))
+        w.set_shown(c.face[i],false)
+        w.set_shown(c.back[i],false)
+    }
+    c
+}
+
+fn Cards.hide(mut c: Cards, mut w: bxr.World) {
+    c.chosen = 0
+    c.count = 0
+    c.held = [NONE;3]
+    for i in 0..3u64 { visible(mut w,c.face[i],false); visible(mut w,c.back[i],false) }
+}
+
+fn Game.desk(mut g: Game, mut w: bxr.World, actors: [bxr.interact.Actor;2], dt: f32) {
+    g.cards.chosen = 0
+    let asked = std.num.min(g.controls[44].to_u32(),3)
+    if asked != g.cards.count { g.cards.count = asked; g.cards.grow = 0.0; g.cards.held = [NONE;3] }
+    g.cards.grow = sat(g.cards.grow+dt*2.1)
+    for i in 0..3u64 {
+        let n = i.to_u32()
+        let on = g.xr && n < g.cards.count
+        visible(mut w,g.cards.face[i],on)
+        visible(mut w,g.cards.back[i],on)
+        if !on { continue }
+        let x = (i.to_f32()-0.5*(g.cards.count-1).to_f32())*0.198
+        let home = g.bench.world(v(x,0.215,0.115+0.05*std.f32.abs(x)))
+        let upright = bxr.ui.facing(home,g.eye)
+        if g.cards.grow <= dt*3.0 { g.cards.pos[i] = home.sub(v(0.0,0.17,0.0)); g.cards.rot[i] = upright }
+        let goal = home
+        let turn = upright
+        for h in 0..2u64 {
+            let a = actors[h]
+            let r = g.reach[h]
+            if !r.live || g.panel_near { continue }
+            let down = a.select.down || a.grab.down
+            let held = a.select.held || a.grab.held
+            if g.cards.held[i] == h.to_u32() {
+                if held {
+                    goal = r.pinch.add(v(0.0,0.02,-0.012))
+                    turn = upright.slerp(r.rot,0.35)
+                    g.consumed[h] = true
+                } else {
+                    g.cards.held[i] = NONE
+                    let local = g.bench.local(g.cards.pos[i])
+                    if std.f32.abs(local.x) < 0.24 && local.z < 0.055 && local.z > -0.36 {
+                        g.cards.chosen = n+1
+                        g.round.cue(SFX_CRACK,v(0.0,0.05,0.0),h.to_u32(),0.7)
+                    } else { g.round.cue(SFX_DROP,local,h.to_u32(),0.4) }
+                }
+                continue
+            }
+            let busy = false
+            for k in 0..3u64 { if g.cards.held[k] == h.to_u32() { busy = true } }
+            if busy || g.cards.held[i] != NONE || g.consumed[h] { continue }
+            let off = upright.conjugate().mul_vec3(r.pinch.sub(g.cards.pos[i]))
+            let touch = std.f32.abs(off.x) < CARD_W*0.55 && std.f32.abs(off.y) < CARD_H*0.58 && std.f32.abs(off.z) < 0.062
+            // Out of reach, point at a chart and it comes to the hand.
+            let d = a.aim.forward()
+            let along = g.cards.pos[i].sub(a.aim.pos).dot(d)
+            let miss = g.cards.pos[i].sub(a.aim.pos).sub(d.scale(along))
+            let far = !touch && along > 0.18 && along < 1.4 && std.f32.abs(miss.x) < CARD_W*0.45 && std.f32.abs(miss.y) < CARD_H*0.45
+            if touch || far {
+                goal = home.add(v(0.0,0.014,0.012))
+                if down {
+                    g.cards.held[i] = h.to_u32()
+                    g.consumed[h] = true
+                    g.round.cue(SFX_PAN,g.bench.local(r.pinch),h.to_u32(),0.4)
+                }
+            }
+        }
+        g.cards.pos[i] = g.cards.pos[i].lerp(goal,1.0-std.f32.exp(-dt*(if g.cards.held[i] == NONE { 9.0 } else { 32.0 })))
+        g.cards.rot[i] = g.cards.rot[i].slerp(turn,1.0-std.f32.exp(-dt*14.0))
+        pose(mut w,g.cards.back[i],g.cards.pos[i],g.cards.rot[i])
+        pose(mut w,g.cards.face[i],g.cards.pos[i],g.cards.rot[i],v(CARD_W,CARD_H,1.0))
+    }
+}

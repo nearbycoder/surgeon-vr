@@ -40,6 +40,7 @@ pub fn ve_start(h: u64, config: [f32]) {
     if config.len() < 40 || !s.games.is_empty() { close(move lease,move s); return }
     let opt = Options {
         id: std.num.min(config[0].to_u32(),CASE_COUNT-1)
+        unit: if config.len() > 40 { std.num.min(config[40].to_u32(),3) } else { 0 }
         mode: std.num.min(config[1].to_u32(),COOP)
         seed: config[2].to_u32()
         shift: config[3].to_u32()
@@ -53,6 +54,7 @@ pub fn ve_start(h: u64, config: [f32]) {
         body: config[11].to_u32()
         auto_tool: config[12] != 0.0
         left: config[13] != 0.0
+        lesson: config.len() > 41 && config[41] != 0.0
         reduced: config[14] != 0.0
         zone: config[15].to_u32()
     }
@@ -166,11 +168,47 @@ fn report(g: Game, mut out: [f32]) {
     out[239] = number(g.xr)
     if out.len() >= 348 {
         for i in 0..2u64 {
-            out[336+i] = number(g.empty[i])
+            out[336+i] = number(g.round.hands[i].tool == BARE)
             out[338+i] = g.hover[i].to_f32()
-            out[340+i] = number(g.dropped[i].active)
-            write3(mut out,342+i*3,g.dropped[i].pos)
         }
+        let loose: f32 = 0.0
+        for t in g.dropped { if t.active { loose += 1.0 } }
+        out[340] = loose
+    }
+    if out.len() >= 384 {
+        out[348] = g.lesson.id.to_f32()
+        out[349] = number(g.lesson.cheer > 0.0)
+        out[350] = g.cards.chosen.to_f32()
+        out[351] = if g.reach[0].joints || g.reach[1].joints { 2.0 } else if g.reach[0].live || g.reach[1].live { 1.0 } else { 0.0 }
+        write3(mut out,352,g.screen)
+        out[355] = g.screen_size.x
+        out[356] = g.screen_size.y
+        out[357] = if g.nurse.out > 0.75 { g.nurse.tool.to_f32() } else { 99.0 }
+        write3(mut out,358,g.nurse.grip)
+        out[361] = r.touches.to_f32()
+        out[362] = g.guide.kind.to_f32()
+        out[363] = number(r.physical)
+        write3(mut out,364,g.cards.pos[1])
+        out[367] = g.guide.idle
+        write3(mut out,368,g.reach[0].pinch)
+        write3(mut out,371,g.reach[1].pinch)
+        write3(mut out,374,g.reach[0].finger)
+        write3(mut out,377,g.reach[1].finger)
+        out[380] = g.bench.desk.y
+        out[381] = g.bench.desk.z
+        out[382] = g.fit.height
+        out[383] = g.fit.forward
+    }
+    if out.len() >= 400 {
+        out[384] = g.fit.reach
+        out[385] = if g.fit.measuring { 1.0+sat(g.fit.steady/0.75) } else { 0.0 }
+        out[386] = number(g.posted())
+        out[387] = g.eye.x
+        out[388] = g.eye.z
+        out[389] = g.veil.dark()
+        out[390] = g.screen_yaw
+        out[391] = number(g.fit.held != NONE)
+        out[392] = number(g.lesson.opened)
     }
     for i in 0..12u64 { write3(mut out,80+i*3,r.route.p[i]) }
     for i in 0..24u64 { out[116+i] = r.chart.steps[i].to_f32() }

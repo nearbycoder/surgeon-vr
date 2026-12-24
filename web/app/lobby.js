@@ -1,9 +1,11 @@
 import {cases,wards,rooms,shop,modes,species,actions,instruments} from './catalog.js'
 import {icon,portrait} from './icons.js'
 import {$,$$,select,active,choicesHTML,button,square,stars,task,toast} from './ui.js'
-import {rank,cleared,chapters,money,options,offer,pick,purchase,unlocked,needed,numberLabel,clock,daily,choices,roomOpen,utcDay} from './career.js'
+import {lesson,rank,cleared,chapters,money,options,offer,pick,purchase,unlocked,needed,numberLabel,clock,daily,choices,roomOpen,utcDay} from './career.js'
 import {supportedModes} from '../bxr/host/xr/session.js'
 import {audio} from './audio.js'
+import {campus} from './campus.js'
+import {book,expand,tierNames,staff} from './units.js'
 
 const link=(k,v)=>`data-${k}="${v}"`
 export const uniforms=['Surgical teal','Midnight','Containment','Director']
@@ -13,7 +15,8 @@ const presets=['Use chart',...species.map(x=>x.name)]
 export class Lobby {
   constructor(game){
     this.game=game
-    this.category='Operating room'
+    this.category='Ward plan'
+    this.bay=0
     this.page='admit'
     this.vr=undefined
     const params=new URLSearchParams(location.search)
@@ -24,7 +27,7 @@ export class Lobby {
     this.body=99
     this.bind()
     this.refresh()
-    supportedModes().then(({vr})=>{this.vr=vr;this.xrState();this.game.hud?.xrState()})
+    supportedModes().then(({vr})=>{this.vr=vr;if(vr)this.admission();this.xrState();this.game.hud?.xrState()})
   }
   get p(){return this.game.save.data}
   allowed(c){return this.mode===0?unlocked(this.p,c):choices(this.mode).includes(c)}
@@ -41,6 +44,17 @@ export class Lobby {
       if(d.cmd)this.command(d.cmd,b)
       if(b.id==='lobby-settings')this.game.settings()
       if(d.cat){this.category=d.cat;this.hospital()}
+      if(d.bay!==undefined){
+        this.bay=+d.bay
+        this.hospital()
+        const card=$('.ward-file')
+        if(card.getBoundingClientRect().top>innerHeight-160)card.scrollIntoView({block:'start'})
+        else $('[data-bay="'+this.bay+'"]').focus({preventScroll:true})
+      }
+      if((d.expand!==undefined&&expand(this.p,this.bay))||(d.book!==undefined&&book(this.p,this.bay,+d.book))){
+        this.game.save.write();this.header();this.hospital()
+        toast(d.book?'Team assigned.':tierNames[this.p.units[this.bay].tier]+' ready.')
+      }
       if(d.buy!==undefined){
         if(purchase(this.p,+d.buy)){
           this.game.save.write();this.header();this.hospital()
@@ -119,6 +133,7 @@ export class Lobby {
         <p>${c.note}</p>
         ${sandbox?`<div class="configure">${select('Patient','body',[[99,presets[0]],...species.map(x=>[x.id,x.name])],this.body)}${select('Theatre','room',[[99,'Use chart'],...rooms.map(x=>[x.id,x.name])],this.room)}</div>`:
           `<div class="required"><b>Instrument list</b><p>${tools.join(' · ')}</p></div>`}
+        ${m===0&&(p.units[c.ward].tier||staff(p).busy)?`<div class="unit-block">${tierNames[p.units[c.ward].tier]} · ${staff(p).busy} active referrals</div>`:''}
         ${m===11?'<p class="co-op">Player 1 uses the pointer. Player 2 uses WASD and Space, or a second touch.</p>':''}
         ${best?`<div class="best">Personal best · ${best.best} pts · ${clock(best.time)}</div>`:''}
         <div class="choose-file" ${m===0&&!next?"hidden":""}>
@@ -129,10 +144,11 @@ export class Lobby {
       </div>
     </div>
     <div class="admit-actions">
-      <button class="plain" data-cmd="help">${icon('info',17)}How to play</button>
+      <div class="learn"><button class="plain" data-cmd="orientation">${icon('bone',17)}Orientation</button>
+      <button class="plain" data-cmd="help">${icon('info',17)}How to play</button></div>
       <div class="buttons">
-        ${button('vr','WebXR','xr','glass','disabled')}
-        ${button('start',sandbox?'Enter sandbox':'Start operation','play','hot')}
+        ${button('start',sandbox?'Enter sandbox':'Start operation','play',this.vr?'glass':'hot')}
+        ${button('vr','WebXR','xr',this.vr?'hot':'glass','disabled')}
       </div>
     </div>`
     this.xrState()
@@ -150,7 +166,11 @@ export class Lobby {
       case 'files':this.files();break
       case 'random':this.id=pick(mode,this.p,id);this.admission();break
       case 'help':this.game.help();break
-      case 'vr':if(!this.vr){this.game.xrInfo();break}
+      case 'orientation':this.game.start(lesson(this.p),!!(this.vr&&this.game.stage.gl));break
+      case 'vr':
+        if(!this.vr){this.game.xrInfo();break}
+        // Everybody's first shift starts with orientation.
+        if(!this.p.oriented){this.game.start(lesson(this.p),true);break}
       // fall through. Enter VR and Start use the same chart.
       case 'start':this.game.start(options(this.p,{mode,id,room,body}),cmd==='vr');break
     }
@@ -179,7 +199,8 @@ export class Lobby {
   }
   hospital(){
     const p=this.p,n=cleared(p)
-    const categories=[...new Set(shop.map(x=>x.category))]
+    const categories=['Ward plan',...new Set(shop.map(x=>x.category))]
+    const plan=this.category===categories[0]
     const staff=[5,6,7].filter(id=>p.gear[id]).length
     const unlockedWards=chapters.filter(row=>unlocked(p,row[0])).length
     const time=Object.values(p.records).reduce((sum,v)=>sum+v.time,0)
@@ -190,21 +211,21 @@ export class Lobby {
       ${button('export','Save & settings','cog','glass compact')}
     </div>
     <div class="hospital-numbers">${[['Departments',unlockedWards+' / '+wards.length],['Operating rooms',1+p.gear[11]],['Assistants',staff],['Laboratory',p.gear[8]?'Open':'Closed'],['Top-case time',clock(time)]].map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-    <div class="manage">
-      <div class="shop-menu"><div class="overline">Purchasing</div>
+    <div class="manage${plan?' map-open':''}">
+      <div class="shop-menu"><div class="overline">Management</div>
         <div class="categories">${categories.map(k=>`<button ${link('cat',k)} ${active(k===this.category)}>${k}</button>`).join('')}</div>
         <div class="customize">
           ${select('Uniform','uniform',clothes,p.uniform)}
           ${select('Career theatre','theatre',locations,p.room)}
         </div>
       </div>
-      <div class="purchases">
+      ${plan?`<div class="department">${campus(p,this.bay)}</div>`:`<div class="purchases">
         ${shop.filter(item=>item.category===this.category).map(item=>{
           const v=offer(p,item)
           return `<article><div><div class="overline">${item.category} · ${v.level}/${item.max}</div><h3>${item.name}</h3><p>${item.description}</p></div>
             <button class="buy ${v.owned?'equipped':''}" ${link('buy',item.id)} ${v.why?'disabled':''}>${v.owned?icon('check'):money(v.cost)}<span>${v.why||'Purchase'}</span></button></article>`
         }).join('')}
-      </div>
+      </div>`}
     </div>
     <p class="shop-note">Clear three cases per department to open the next. Finish every case to become director. Equipment upgrades apply to career operations.</p>`
     $('[data-cmd="export"]').onclick=()=>this.game.settings()

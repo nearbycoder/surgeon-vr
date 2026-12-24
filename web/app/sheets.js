@@ -69,6 +69,8 @@ export function discharge(g) {
     <p class="prose">${line}</p>
     <div class="result-stats">${stats.map(([key,num])=>`<div><b>${num}</b><small>${key}</small></div>`).join('')}</div>
     ${v.win&&career?`<div class="receipt"><span>${v.first?'First discharge':'Repeat discharge'}</span><b>+${money(v.cash)}</b><b>+${v.rep} REP</b></div>`:''}
+    ${v.referrals?.active?`<p class="unit-block">${v.referrals.completed.length?
+       `${v.referrals.completed.length} referrals paid · Includes ${money(v.referrals.cash)} and ${v.referrals.rep} REP`:`${v.referrals.active} referrals in progress`}</p>`:''}
     ${v.promotion?`<div class="promotion">Promoted to ${rank(g.save.data)}</div>`:''}
     <div class="sheet-actions">${button('leave','Admissions','exit')}${win?button('next',main,'arrow','hot'):button('retry','Try again','left','hot')}</div>
     <div class="result-links">${win?button('retry','Replay case','left','plain'):''}${career?button('shop','My hospital','hospital','plain'):''}</div>`,

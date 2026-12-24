@@ -7,6 +7,7 @@ struct Bench {
     center: math.Vec3 = math.Vec3 { x: 0.0, y: 0.92, z: -0.54 }
     rot: math.Quat = math.Quat.IDENTITY
     zoom: f32 = 1.0
+    desk: math.Vec3 = math.Vec3.ZERO
 }
 
 fn Bench.world(b: Bench, local: math.Vec3) -> math.Vec3 {

@@ -44,7 +44,7 @@ pub fn Round.contact(mut r: Round, h: u32, a: u32, p: math.Vec3) {
     }
     let i = h.to_u64()
     if r.hands[i].delay <= 0.0 || clicking(a) {
-        r.cue(k,p,h,0.84)
+        r.cue(if k == BARE { SFX_SPLAT } else { k },p,h,0.84)
         r.hands[i].delay = if a == OP_SCAN || a == OP_SCOPE { 0.42 } else { 0.124 }
     }
     r.hands[i].jaw = 1.0
@@ -80,7 +80,7 @@ pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool
     let i = h.to_u64()
     let hand = r.hands[i]
     if !accepts(r.target, hand.tool, r.opt) { return false }
-    let field = r.monitor.incident
+    let field = if hand.tool == BARE { 0 } else { r.monitor.incident }
     if field == 2 || field == 3 || (field == 4 && hand.tool == OP_IMPLANT) {
         if down { r.tell(7) }
         if up { r.cancel_grab(h) }
@@ -94,9 +94,11 @@ pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool
     let p = hand.tip
     let goal = r.guide()
     let tol = tolerance(a,r.opt) * (if hand.pointer.steady { 1.15 } else { 1.0 })
-    let at = near(p,goal,tol) || near(hand.pointer.pos,goal,tol*0.94)
+    let at = near(p,goal,tol) || near(hand.pointer.pos,goal,tol*0.94) ||
+        (hand.tool == BARE && a == OP_LIFT && r.pick(p) == r.target.slot)
     if carrying(a) {
         if r.path_owner != NONE && r.path_owner != h { return true }
+        if hand.tool == BARE && !hand.closing() { return true }
         if !up && at {
             let from = if a == OP_GRAFT || a == OP_IMPLANT { DONOR_SLOT.to_u32() } else { r.target.slot }
             r.take(h,from,true)

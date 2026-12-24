@@ -1,6 +1,7 @@
 // Stable chart keys, not array positions, identify career progress on disk.
 import {cases,shop,wards,modes,rooms,species} from './catalog.js'
 import {defaults} from './defaults.js'
+import {loadUnits,advanceUnits} from './units.js'
 
 const KEY='vital-error:1'
 const bound=(v,lo,hi,d=lo)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d
@@ -35,6 +36,11 @@ export function preferences(data={}){
   for(const k of ['difficulty','quality','turn','movement'])p[k]=Math.round(p[k])
   return p
 }
+// Saves from before anyone could walk had the sticks turned off by default.
+function moved(data){
+  const s=data.settings
+  return s&&data.oriented===undefined&&s.movement===3?{...s,movement:0}:s
+}
 export function profile(data={}){
   if(data==null||typeof data!=='object'||Array.isArray(data)||data.version&&data.version!==1)throw Error('Unrecognized hospital file.')
   const records={},scores={}
@@ -47,9 +53,10 @@ export function profile(data={}){
   const lastDaily=data.lastDaily
   const gear=shop.map(item=>whole(data.gear?.[item.id],item.max))
   const uniform=whole(data.uniform,3)
-  return {version:1,records,gear,scores,cash:whole(data.cash),rep:whole(data.rep),
+  const units=loadUnits({records,gear},data.units)
+  return {version:1,records,gear,scores,units,cash:whole(data.cash),rep:whole(data.rep),
     uniform:uniform&&gear[13+uniform]?uniform:0,room:whole(data.room,99)<rooms.length&&data.room!=null?whole(data.room):99,
-    runs:whole(data.runs),wins:whole(data.wins),settings:preferences(data.settings),
+    oriented:data.oriented===true,runs:whole(data.runs),wins:whole(data.wins),settings:preferences(moved(data)),
     lastDaily:/^\d{4}-\d\d-\d\d$/.test(lastDaily?.day)?{day:lastDaily.day,best:whole(lastDaily.best),time:bound(lastDaily.time,0,99999)}:null}
 }
 
@@ -113,6 +120,11 @@ export function pick(mode,p,avoid=-1,random=Math.random){
   const list=choices(mode).filter(c=>c.index!==avoid)
   return list[Math.floor(random()*list.length)]?.index??0
 }
+// Orientation always uses Bert, a gentle clock and a plain theatre.
+export function lesson(p){
+  const o=options(p,{mode:0,id:0})
+  return {...o,lesson:true,room:0,unit:0,settings:{...o.settings,difficulty:0,guide:true}}
+}
 export function options(p,setup,day=utcDay()){
   const o={id:0,mode:0,shift:0,body:99,room:99,...setup}
   const m=whole(o.mode,modes.length-1)
@@ -125,13 +137,17 @@ export function options(p,setup,day=utcDay()){
   if(m===10)settings.difficulty=1
   return {id:m===10?d.id:id,mode:m,shift:whole(o.shift,999),day,
     seed:m===10?d.seed:(whole(o.seed,0xffffff)||1+Math.floor(Math.random()*0xfffffe)),
-    gear:[...p.gear],uniform:p.uniform,settings,room,body:m===2?o.body:99}
+    gear:[...p.gear],unit:m===0?p.units[cases[id].ward].tier:0,uniform:p.uniform,settings,room,body:m===2?o.body:99,lesson:false}
 }
 
 // This is called once on the transition to a terminal state. Practice shifts
 // record high scores but cannot buy out the career campaign.
 export function settle(p,s){
   const a=s.state,{mode,id,day}=s.options,c=cases[id]
+  if(s.options.lesson&&a[10]>0){
+    if(a[10]===1&&a[239])p.oriented=true
+    return s.settled??={win:a[10]===1,cash:0,rep:0,first:false,record:false,promotion:null}
+  }
   if(mode===2||a[10]<1||a[10]>5||s.settled)return s.settled
   const win=a[10]===1,before=rank(p)
   const result=s.settled={win,cash:0,rep:0,first:false,record:false,promotion:null}
@@ -148,8 +164,9 @@ export function settle(p,s){
     p.records[c.id]={best:Math.max(score,prev?.best||0),time:Math.min(time,prev?.time??Infinity),
       count:1+(prev?.count||0),stars:Math.max(a[28],prev?.stars||0)}
     const factor=[.85,1,1.22][s.options.settings.difficulty]*(prev?.count ? .36 : 1)
-    result.cash=Math.round(a[31]*factor)
-    result.rep=Math.round(a[32]*factor)
+    result.referrals=advanceUnits(p,c,a[28])
+    result.cash=Math.round(a[31]*factor)+result.referrals.cash
+    result.rep=Math.round(a[32]*factor)+result.referrals.rep
     p.cash+=result.cash;p.rep+=result.rep
     if(rank(p)!==before)result.promotion=rank(p)
   }else if(mode===10){

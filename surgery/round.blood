@@ -15,6 +15,8 @@ pub const SFX_GHOST: u32 = 27
 pub const SFX_TICK: u32 = 28
 pub const SFX_DROP: u32 = 29
 pub const SFX_HEART: u32 = 30
+/// Felt, never heard.
+pub const FEEL: u32 = 63
 
 @derive(Copy)
 pub struct Cue {
@@ -106,11 +108,16 @@ pub struct Round {
     pub free: u32 = ITEM_HEART
     pub special: u32 = 0
     pub selection: u32 = NONE
+    /// In a headset the tools stay where they are until a hand takes them.
+    pub physical: bool = false
+    /// What a bare fingertip rests on, and how many times one has landed.
+    pub feeling: [u32;2] = [NONE;2]
+    pub touches: u32 = 0
 }
 
 pub fn Round.new(opt: Options) -> Round {
     let dice = anatomy.Dice { state: opt.seed }
-    let c = chart(opt.id)
+    let c = if opt.lesson { rehearsal() } else { chart(opt.id) }
     if opt.body < SPECIES_COUNT { c.species = opt.body }
     if opt.room < ROOM_COUNT { c.room = opt.room }
     remix(mut c, opt.mode, mut dice, opt.shift)
@@ -169,11 +176,19 @@ pub fn Round.cue(mut r: Round, id: u32, p: math.Vec3, hand: u32 = NONE, gain: f3
     if r.count >= 12 { return }
     let c = Cue { id, pos: p, hand, gain }
     if hand < 2 {
-        let t = instrument(r.hands[hand.to_u64()].tool)
+        let tool = r.hands[hand.to_u64()].tool
+        let t = if tool == BARE { Instrument { kg:0.0,pulse:0.34,ms:26.0 } } else { instrument(tool) }
         c.intensity = t.pulse
         c.ms = t.ms
     }
     r.cues[r.count.to_u64()] = c
+    r.count += 1
+}
+
+/// A brush under one fingertip.
+fn Round.brush(mut r: Round, hand: u32, intensity: f32, ms: f32) {
+    if r.count >= 12 { return }
+    r.cues[r.count.to_u64()] = Cue { id:FEEL,hand,intensity,ms,gain:0.0 }
     r.count += 1
 }
 
@@ -226,7 +241,7 @@ pub fn Round.prepare(mut r: Round, first: bool) {
     }
     for i in 0..2u64 {
         let main = (i == 0) == r.opt.left
-        if (main || r.opt.mode == COOP) && (first || r.opt.auto_tool) { r.hands[i].tool = tool_for(s.action) }
+        if (main || r.opt.mode == COOP) && (first || r.opt.auto_tool) && !r.physical { r.hands[i].tool = tool_for(s.action) }
         if r.hands[i].pointer.held { r.hands[i].waiting = true }
         r.hands[i].latched = false
         r.hands[i].job = false
@@ -303,6 +318,7 @@ pub fn Round.station(mut r: Round, station: u32) {
     if r.monitor.result != RUNNING || r.paused { return }
     if station < 1 || station > 6 { return }
     r.pressed[station.to_u64()-1] = 0.21
+    if r.opt.lesson && station == 4 && r.monitor.incident == 0 { r.cue(SFX_GAS,v(0.31,0.2,-0.28)); return }
     let was = r.monitor.incident
     if r.monitor.station(station, r.opt) {
         r.cue(if station <= 3 { SFX_GAS } else { SFX_TICK }, v(-0.31,0.2,-0.28))

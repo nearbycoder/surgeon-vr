@@ -1,9 +1,11 @@
 import {createXRInput} from '../bxr/host/xr/input.js'
 import {createQuality} from '../bxr/host/xr/adapt.js'
 import {audio} from './audio.js'
-import {Board} from './board.js'
-import {cases,species,rooms} from './catalog.js'
-import {choices,purchase,options,preferences,pick,unlocked} from './career.js'
+import {Board,Charts} from './board.js'
+import {Coach} from './coach.js'
+import {cases,modes,species,rooms} from './catalog.js'
+import {expand,book} from './units.js'
+import {choices,purchase,options,lesson,preferences,pick,unlocked,roomOpen} from './career.js'
 
 export class Immersive {
   constructor(game,xr){
@@ -12,6 +14,9 @@ export class Immersive {
     this.input=createXRInput(xr.session,xr.space,xr)
     this.quality=createQuality(xr,game.stage.gl)
     this.board=new Board(this)
+    this.charts=new Charts()
+    this.coach=new Coach()
+    this.cards=[]
     this.mode='play'
     this.frame=this.frame.bind(this)
     this.pulse=this.pulse.bind(this)
@@ -29,6 +34,10 @@ export class Immersive {
     this.selectedMode=this.s.options.mode
     this.last=0
     this.mode='play'
+    this.line=null
+    audio.hush()
+    this.coach.begin()
+    this.s.charts(0)
     this.board.buttons.length=0
     this.board.dirty=true
     this.s.pause(false)
@@ -42,15 +51,71 @@ export class Immersive {
     this.quality.reading=mode!=='play'
     this.board.dirty=true
     this.board.buttons.length=0
+    this.s.charts(mode==='result'?this.cards.length:0)
   }
   pause(){
     if(!this.game.terminal&&!this.game.transition)this.page('pause')
   }
-  result(){this.page('result')}
+  result(){this.deal();this.page('result')}
+  // What the clipboards offer, at most three. The middle one is the way forward.
+  deal(){
+    const g=this.game,s=this.s,o=s.options,p=this.p,won=s.settled.win
+    const chart=(tag,m,id,act,color)=>{
+      const c=cases[id]
+      return {tag,color,species:c.species,title:c.name,line:c.patient,note:modes[m].name+' · '+c.plan.length+' steps',act}
+    }
+    const again={...chart(won?'Once more':'Try again',o.mode,o.id,()=>g.retry(),won?'#48585b':undefined)}
+    if(o.lesson){
+      const id=pick(0,p)
+      this.cards=[{tag:'Again',color:'#48585b',title:'Orientation',line:'Another go with Bert.',act:()=>g.retry()},
+        chart('First patient',0,id,()=>this.start(0,id))]
+    }else{
+      const next=o.mode===10?-1:pick(o.mode,p,o.id)
+      const other=choices(o.mode).filter(c=>c.index!==o.id&&c.index!==next&&(o.mode!==0||unlocked(p,c)))
+      const walk=other[Math.floor(Math.random()*other.length)]
+      const go=id=>()=>{
+        g.lobby.id=id
+        g.start(options(p,{mode:o.mode,id,shift:[1,3].includes(o.mode)?o.shift+1:0}))
+      }
+      if(!won)this.cards=[again]
+      else{
+        this.cards=[again]
+        if(next>=0)this.cards.push(chart('Next patient',o.mode,next,go(next)))
+      }
+      if(walk&&o.mode!==10)this.cards.push(chart('Walk-in',o.mode,walk.index,go(walk.index),'#1d5a68'))
+    }
+    this.charts.draw(this.cards)
+    this.game.stage.gl.setTexture(11,this.charts.canvas)
+  }
+  // Prompts and the nurse's remarks. She waits for the reel if it is still loading.
+  talk(time){
+    const s=this.s,a=s.state,key=this.coach.listen(s,time,this.mode)
+    if(key)this.line={key,until:time+7}
+    if(!this.line)return
+    const side=s.settings.left?-1:1
+    const heard=s.settings.voice===false||audio.speak(this.line.key,[a[60]+.55*side,a[61]+.48,a[62]-.3])
+    if(heard||time>this.line.until)this.line=null
+  }
   pulse(i,v,d){
     if(this.s.settings.haptics)this.input.pulse(i,v,d)
   }
-  end(){this.production=false;this.xr.end()}
+  // Dims the lights, then lets the next room load behind them. Resolves either way.
+  fade(){
+    return new Promise(resolve=>{
+      const done=()=>{clearTimeout(late);this.fading=null;resolve()}
+      const late=setTimeout(done,700)
+      this.fading=done
+      this.s.dark()
+    })
+  }
+  // The table was moved, or the arms measured, by hand. Keep what they chose.
+  fitted(){
+    const a=this.s.state,p=this.s.settings
+    if(a[391]||a[385])return
+    const next={height:a[382],offsetZ:a[383],reach:a[384]}
+    if(Object.keys(next).some(k=>Math.abs(next[k]-p[k])>.0005))this.change(next)
+  }
+  end(){this.production=false;this.fading?.();this.xr.end()}
   change(values){
     Object.assign(this.p.settings,preferences({...this.p.settings,...values}))
     this.s.configure(valuesFrom(this.p,this.s))
@@ -69,9 +134,13 @@ export class Immersive {
     audio.play(28,.52)
     this.board.dirty=true
     switch(cmd){
-      case 'resume':this.page('play');return
-      case 'back':this.page(['stock','events'].includes(this.mode)?'lab':this.mode==='files'?'modes':g.terminal?'result':'pause');return
+      case 'resume':this.page(g.terminal?'result':'play');return
+      case 'skip':this.p.oriented=true;g.save.write();this.start(0,pick(0,this.p));return
+      case 'orientation':g.start(lesson(this.p));return
+      case 'tools':this.page(cmd);return
+      case 'back':this.page(['stock','events'].includes(this.mode)?'lab':this.mode==='files'?'modes':'pause');return
       case 'center':s.commands[14]=1;return
+      case 'measure':s.measure();this.page('play');return
       case 'pause':case 'shop':case 'modes':case 'lab':case 'stock':case 'events':case 'comfort':case 'settings':
         this.page(cmd);return
       case 'pref':{
@@ -80,7 +149,7 @@ export class Immersive {
         this.change({[key]:key==='yaw'?Math.atan2(Math.sin(next),Math.cos(next)):next})
         return
       }
-      case 'direct':this.change({direct:!s.settings.direct});return
+      case 'pointing':this.change({pointing:!s.settings.pointing});return
       case 'reset':this.change({zoom:1,height:0,yaw:0,reach:1,offsetX:0,offsetZ:0});return
       case 'mute':g.mute();return
       case 'room':this.room=(this.room+1)%rooms.length;return
@@ -89,7 +158,6 @@ export class Immersive {
       case 'tool':s.tool(i,val);return
       case 'station':s.station(val);return
       case 'sandbox':s.sandbox(val);this.page('play');return
-      case 'fix':if(val===7)s.tool(i,6);else s.station(val);return
       case 'donor':s.sandbox(1,val+this.offset);s.tool(i,2);this.page('play');return
       case 'event':s.sandbox(5,val+1);this.page('play');return
       case 'retry':g.retry();return
@@ -106,6 +174,20 @@ export class Immersive {
         return
       }
       case 'file':this.start(this.selectedMode,this.admissions[this.offset+val].index);return
+      case 'campus':this.page('campus');return
+      case 'unit':this.ward=val;this.page('unit');return
+      case 'uniform':{
+        const available=[0,1,2,3].filter(j=>!j||this.p.gear[13+j])
+        this.p.uniform=available[(available.indexOf(this.p.uniform)+1)%available.length]
+        g.save.write();return
+      }
+      case 'theatre':{
+        const available=[99,...rooms.filter(r=>roomOpen(this.p,r.id)).map(r=>r.id)]
+        this.p.room=available[(available.indexOf(this.p.room)+1)%available.length]
+        g.save.write();return
+      }
+      case 'book':if(book(this.p,this.ward,val)){g.save.write();audio.play(19)}return
+      case 'expand':if(expand(this.p,val)){g.save.write();audio.play(19)}return
       case 'buy':if(purchase(this.p,val)){g.save.write();audio.play(19)}return
     }
   }
@@ -113,7 +195,7 @@ export class Immersive {
     const g=this.game
     if(this.xr.ended||g.xr!==this)return
     this.xr.session.requestAnimationFrame(this.frame)
-    if(!this.production||g.transition||!this.xr.visible)return
+    if(!this.production||g.transition&&!this.fading||!this.xr.visible)return
     try{
       const stage=g.stage,s=this.s,pose=frame.getViewerPose(this.xr.space)
       if(!pose){this.last=0;return}
@@ -124,11 +206,21 @@ export class Immersive {
       s.frame(now*.001,dt)
       const a=s.state
       this.frames++
+      if(this.fading){
+        stage.draw(now*.001,frame,pose)
+        if(a[389]>=1)this.fading()
+        return
+      }
+      this.fitted()
       audio.events(s,this.pulse)
       if(a[10]&&!g.terminal)g.finish()
       else if(a[59]===1){
-        if(this.mode==='play'){this.pause();s.commands[14]=1}
+        if(this.mode==='play')this.pause()
+        else if(this.mode==='result')this.page('pause')
         else this.page(g.terminal?'result':'play')
+      }else if(this.mode==='result'){
+        const card=this.cards[a[350]-1]
+        if(card)card.act()
       }else{
         for(let i=0;i<2;i++){
           const j=67+i*3
@@ -138,6 +230,11 @@ export class Immersive {
         }
       }
       if(g.transition||this.xr.ended)return
+      this.talk(now*.001)
+      if(this.charts.stale){
+        this.charts.draw(this.cards)
+        stage.gl.setTexture(11,this.charts.canvas)
+      }
       if(this.board.draw(now*.001))stage.gl.setTexture(10,this.board.canvas)
       stage.pressure=Math.min(2,this.quality.level)
       stage.draw(now*.001,frame,pose)

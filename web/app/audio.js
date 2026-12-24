@@ -1,6 +1,7 @@
 // Every sound comes from an edited recording. The mixer positions the original
 // clips at the Blood XR contact point and rate-limits coalesced strokes.
 import {cues} from '../audio/cues.js'
+import {nurse} from '../audio/nurse.js'
 import {IN_HEAD} from '../bxr/host/abi.js'
 
 const levels=[.66,.79,.68,.33,.31,.28,.49,.58,.51,.29,.29,.35,.53,.46,.49,.6,.73,.73,.78,.55,.28,.19,.49,.32,.21,.45,.42,.39,.48,.74,.52,.75,.54,.44,.4,.5]
@@ -28,6 +29,7 @@ export class WardAudio {
         return ctx.decodeAudioData(await r.arrayBuffer())
       }
       this.loaded=Promise.all([
+        load('nurse').then(b=>{this.nurse=b}),
         load('foley').then(b=>{this.sounds=b}),
         load('ward').then(b=>{
           const loop=ctx.createBufferSource(),g=this.room=ctx.createGain()
@@ -47,6 +49,7 @@ export class WardAudio {
     if(!on) {
       for(const src of this.voices) src.stop()
       this.voices.clear()
+      this.talking=null
     }
   }
   set(value) {
@@ -80,6 +83,33 @@ export class WardAudio {
     this.voices.add(source)
     source.onended=()=>{this.voices.delete(source);source.disconnect();g.disconnect()}
     source.start(now,at,duration)
+  }
+  // One line at a time, from wherever the nurse is hanging.
+  speak(key,pos,delay=.35) {
+    const line=nurse[key]
+    if(!line||!this.active||!this.nurse||this.volume===0) return false
+    this.hush()
+    const ctx=this.ctx,at=ctx.currentTime+delay
+    const source=ctx.createBufferSource(),g=ctx.createGain(),p=ctx.createPanner()
+    source.buffer=this.nurse
+    g.gain.value=1.05
+    p.panningModel='equalpower';p.refDistance=1.1;p.maxDistance=8;p.rolloffFactor=.4
+    p.positionX.value=pos[0];p.positionY.value=pos[1];p.positionZ.value=pos[2]
+    source.connect(g).connect(p).connect(this.bus)
+    this.voices.add(source)
+    this.talking=source
+    source.onended=()=>{
+      this.voices.delete(source);source.disconnect();g.disconnect();p.disconnect()
+      if(this.talking===source)this.talking=null
+    }
+    source.start(at,line[0],line[1])
+    return true
+  }
+  hush() {
+    if(!this.talking) return
+    const source=this.talking
+    this.talking=null
+    source.stop()
   }
   listen(x) {
     if(!this.ctx||!this.active) return

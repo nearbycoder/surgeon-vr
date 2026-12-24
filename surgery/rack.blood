@@ -4,6 +4,8 @@ namespace surgery
 // player changes the magnifier or turns the table while a tool is falling.
 @derive(Copy)
 struct Dropped {
+    /// Has already hit someone.
+    spent: bool = false
     active: bool = false
     resting: bool = false
     id: u32 = 0
@@ -12,6 +14,9 @@ struct Dropped {
     rot: math.Quat = math.Quat.IDENTITY
     spin: math.Vec3 = math.Vec3.ZERO
 }
+
+/// How many instruments can lie about the room at once.
+const PILE: u64 = 8
 
 fn rack_slot(id: u32) -> math.Vec3 {
     let side: f32 = if id < 8 { -1.0 } else { 1.0 }
@@ -96,34 +101,38 @@ fn Dropped.step(mut t: Dropped, bench: Bench, dt: f32, gravity: f32) -> bool {
 }
 
 fn Game.release_tool(mut g: Game, i: u64, a: bxr.interact.Actor) {
-    if g.empty[i] || g.round.paused || g.round.monitor.result != RUNNING { return }
     let h = g.round.hands[i]
+    if h.tool == BARE || g.round.paused || g.round.monitor.result != RUNNING { return }
     g.round.cancel_grab(i.to_u32())
     let q = if h.pointer.active { g.bench.rot.mul(h.rot) } else { a.aim.rot }
     let center = if h.pointer.active { g.bench.world(h.tip).add(q.mul_vec3(v(0.0,0.0,0.103))) } else { a.pinch }
     let aim = g.bench.rot.mul_vec3(h.vel)
     let velocity = anatomy.bounded(if a.linear_vel.length() > 0.045 { a.linear_vel } else { aim },3.2)
-    g.dropped[i] = Dropped { active:true,id:h.tool,pos:center,rot:q,vel:velocity,
+    // The pile on the floor is as deep as the instrument budget allows.
+    let slot = g.pile%PILE
+    g.pile += 1
+    g.dropped[slot] = Dropped { active:true,id:h.tool,pos:center,rot:q,vel:velocity,
         spin:anatomy.bounded(a.angular_vel.add(v(-2.6,1.94,0.6)),13.0) }
-    g.empty[i] = true
+    g.round.hands[i].tool = BARE
+    if g.round.charging == i.to_u32() { g.round.charging = NONE; g.round.meter = 0.0 }
+    if g.round.path_owner == i.to_u32() { g.round.path_owner = NONE }
     g.consumed[i] = true
     g.round.cue(SFX_DROP,g.bench.local(center),i.to_u32(),0.37)
 }
 
 fn Game.take_tool(mut g: Game, i: u64, id: u32) {
     let same = id == g.round.hands[i].tool
-    g.empty[i] = false
-    g.dropped[i].active = false
+    g.armed[i] = 0.0
+    g.letting[i] = 0.0
+    // Picking anything up counts as finding the lost one.
+    if g.round.physical && g.round.monitor.incident == 3 { g.round.monitor.resolve(); g.round.tell(8) }
     g.round.choose(i.to_u32(),id)
     if same { g.round.cue(SFX_PAN,g.round.hands[i].tip,i.to_u32(),0.38) }
     g.consumed[i] = true
 }
 
 fn Game.recall(mut g: Game) {
-    for i in 0..2u64 {
-        g.empty[i] = false
-        g.dropped[i].active = false
-    }
+    for j in 0..PILE { g.dropped[j].active = false }
 }
 
 fn Game.highlight(g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, aim: math.Vec3) {
@@ -137,82 +146,139 @@ fn Game.highlight(g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, aim:
     color(mut w,pin,shade)
 }
 
-/// A grip can pick up a tool by touch or ray, even from the floor. Selecting a
-/// new tool on the board is always available as a hands-free recovery path.
-fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, on_table: math.Vec3) -> bool {
+/// Touch comes first. Pointing at a tool that is out of reach calls it over, from
+/// the rack or the floor. A hand that is already full only swaps by touch.
+fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, x: Reach, ray: math.Vec3) -> bool {
     if g.round.hands[i].cargo != NONE { return false }
-    let grab = a.select.down || a.grab.down
+    // With an instrument in hand the trigger runs it. Only the grip trades it in.
+    let grab = (a.grab.down || (a.select.down && (x.bare || x.joints))) && !g.consumed[i]
     if !grab && (a.select.held || a.grab.held) { return false }
+    let hold = if x.bare { x.pinch } else { x.pinch.sub(a.aim.forward().scale(0.05)) }
     let d = a.aim.forward()
-    for j in 0..2u64 {
+    if g.nurse.tool != NONE && g.nurse.out > 0.7 {
+        let to = g.nurse.grip.sub(a.aim.pos)
+        let dist = to.dot(d)
+        let near = hold.distance(g.nurse.grip) < 0.105 || hold.distance(g.nurse.tip) < 0.075
+        let far = x.bare && dist > 0.12 && dist < 1.6 && to.sub(d.scale(dist)).length() < 0.075
+        if near || far {
+            g.hover[i] = g.nurse.tool
+            g.offered[i] = true
+            if !near { g.highlight(mut w,i,a,g.nurse.grip) }
+            if grab {
+                let id = g.nurse.tool
+                if !x.bare { g.release_tool(i,a) }
+                g.take_tool(i,id)
+                g.nurse.out = 0.0
+                g.nurse.tool = NONE
+            }
+            return true
+        }
+    }
+    // A hand on an organ means the organ, whatever was dropped in beside it.
+    let inside = g.bench.local(hold)
+    let busy = inside.y < 0.19 && std.f32.abs(inside.x) < 0.22 && std.f32.abs(inside.z) < 0.24 && (!x.bare || g.round.pick(inside) != NONE)
+    for j in 0..PILE {
         let t = g.dropped[j]
-        if !t.active { continue }
+        if !t.active || busy { continue }
         let to = t.pos.sub(a.aim.pos)
         let dist = to.dot(d)
-        let ray = dist > 0.0 && dist < 2.75 && to.sub(d.scale(dist)).length() < 0.07
-        if a.pinch.distance(t.pos) < 0.102 || ray {
-            g.highlight(mut w,i,a,t.pos)
+        let near = hold.distance(t.pos) < 0.095
+        let far = x.bare && dist > 0.25 && dist < 2.75 && to.sub(d.scale(dist)).length() < 0.07
+        if near || far {
+            if !near { g.highlight(mut w,i,a,t.pos) }
             g.hover[i] = t.id
+            g.offered[i] = true
             if grab {
                 g.dropped[j].active = false
+                if !x.bare { g.release_tool(i,a) }
                 g.take_tool(i,t.id)
             }
             return true
         }
     }
-    let id = rack_pick(g.bench.local(a.pinch))
-    if id == NONE { id = rack_pick(on_table) }
+    let id = rack_pick(g.bench.local(hold))
+    let near = id != NONE
+    // Whoever points from afar always has something in hand already.
+    if !near && (x.bare || g.controls[17] > 0.0) { id = rack_pick(ray) }
     if id != NONE {
-        let center = g.bench.world(rack_slot(id).add(v(0.0,0.021,0.0)))
-        g.highlight(mut w,i,a,center)
+        if !near { g.highlight(mut w,i,a,g.bench.world(rack_slot(id).add(v(0.0,0.021,0.0)))) }
         g.hover[i] = id
-        if grab { g.take_tool(i,id) }
+        if grab {
+            if !x.bare && g.controls[17] <= 0.0 { g.release_tool(i,a) }
+            g.take_tool(i,id)
+        }
         return true
     }
     false
 }
 
+/// A thrown instrument settles most arguments.
+fn Game.strike(mut g: Game, j: u64) {
+    let t = g.dropped[j]
+    if t.spent || t.vel.length() < 0.7 { return }
+    let id = g.round.monitor.incident
+    let hit = if id == 9 { t.pos.distance(g.spook) < 0.24 }
+        else if id == 8 || id == 11 { t.pos.z < -0.90 && t.pos.y > 0.7 }
+        else { false }
+    if hit {
+        g.dropped[j].spent = true
+        g.dropped[j].vel = v(-t.vel.x*0.3,std.f32.abs(t.vel.y)*0.4+0.5,-t.vel.z*0.35)
+        g.round.monitor.resolve()
+        g.round.tell(8)
+        g.round.cue(SFX_CRACK,g.bench.local(t.pos),NONE,0.9)
+        return
+    }
+    let head = g.bench.world(v(0.0,0.05,-0.43))
+    if t.pos.distance(head) < 0.15 {
+        g.dropped[j].spent = true
+        g.dropped[j].vel = v(t.vel.x*0.5+0.3,0.9,-t.vel.z*0.3)
+        g.round.monitor.reaction = 0.6
+        g.round.cue(SFX_CRACK,g.bench.local(t.pos),NONE,0.7)
+    }
+}
+
 fn Game.draw_tools(mut g: Game, mut w: bxr.World, dt: f32) {
     let k = g.hardware
     for i in 0..2u64 {
-        let empty = g.xr && g.empty[i]
-        let hide = g.controls[37] > 0.0 || empty || (g.xr && (g.round.paused || g.braced == (1-i).to_u32()))
+        let bare = g.round.hands[i].tool == BARE
+        let support = g.braced == (1-i).to_u32()
+        let hide = g.controls[37] > 0.0 || bare || (g.xr && (g.round.paused || support))
         k.hand(mut w,g.round,g.bench,i,g.xr,hide)
         visible(mut w,k.rack[i],g.xr)
-        visible(mut w,k.handle[i],g.dropped[i].active && g.xr)
-        visible(mut w,k.bit[i],g.dropped[i].active && g.xr)
+        // Whenever no instrument is in the way, the player sees their own fingers.
+        let fingers = g.xr && g.reach[i].live && hide
+        if fingers {
+            g.mitts[i].wear(mut w,g.bones[i],bxr.input.side(i))
+            g.mitts[i].dye(mut w,g.round.hands[i].stain)
+        } else { g.mitts[i].hide(mut w) }
         if !g.xr { visible(mut w,k.band[i],false); continue }
         g.bench.place(mut w,k.rack[i],math.Vec3.ZERO)
-        if g.hover[i] < TOOL_COUNT {
+        if g.hover[i] < TOOL_COUNT && !g.offered[i] {
             let e = k.band[i]
             visible(mut w,e,true)
             g.bench.place(mut w,e,rack_slot(g.hover[i]).add(v(0.0,-0.015,0.0)),math.Quat.IDENTITY,v(0.278,0.003,0.061))
             color(mut w,e,TEAL)
         } else { visible(mut w,k.band[i],false) }
-        let actor = g.tracking.hands[i]
-        if actor.live && actor.tracked && (g.braced == (1-i).to_u32() || empty || g.hover[i] < TOOL_COUNT) && !g.round.paused {
-            let q = actor.aim.rot
-            let p = actor.pinch_point.sub(q.mul_vec3(v(0.0,0.0,0.134)))
-            for e in [k.glove[i],k.pinch[i]] {
-                visible(mut w,e,true)
-                pose(mut w,e,p,q)
-                w.set_param(e,g.round.hands[i].stain)
-            }
-        }
-        if !g.dropped[i].active { continue }
-        if !g.round.paused {
+    }
+    for j in 0..PILE {
+        let on = g.dropped[j].active && g.xr
+        visible(mut w,k.handle[j],on)
+        visible(mut w,k.bit[j],on)
+        if !on { continue }
+        if !g.round.paused && !g.dropped[j].resting {
             let gravity: f32 = if g.round.opt.mode == CHAOS { 2.7 } else { 9.81 }
             let left = std.f32.min(0.08,dt)
             while left > 0.0 {
                 let step = std.f32.min(left,1.0/120.0)
-                if g.dropped[i].step(g.bench,step,gravity) {
-                    g.round.cue(SFX_PAN,g.bench.local(g.dropped[i].pos),NONE,0.61)
+                g.strike(j)
+                if g.dropped[j].step(g.bench,step,gravity) {
+                    g.round.cue(SFX_PAN,g.bench.local(g.dropped[j].pos),NONE,0.61)
                 }
                 left -= step
             }
         }
-        let t = g.dropped[i]
+        let t = g.dropped[j]
         let tip = t.pos.sub(t.rot.mul_vec3(v(0.0,0.0,0.103)))
-        k.assemble(mut w,k.handle[i],k.bit[i],t.id,tip,t.rot,1.0,0.0,0.0,g.round.stains[t.id.to_u64()])
+        k.assemble(mut w,k.handle[j],k.bit[j],t.id,tip,t.rot,1.0,0.0,0.0,g.round.stains[t.id.to_u64()])
     }
 }

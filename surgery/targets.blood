@@ -108,6 +108,7 @@ pub fn tolerance(action: u32, opt: Options) -> f32 {
 
 pub fn accepts(s: Step, tool: u32, opt: Options) -> bool {
     if tool == tool_for(s.action) { return true }
+    if tool == BARE { return carrying(s.action) || s.action == OP_SPREAD }
     if tool == OP_LASER && opt.perk(4) > 0.0 && (s.action == OP_TRACE || s.action == OP_SNIP || s.action == OP_TRIM) { return true }
     if tool == OP_IMPLANT && (s.action == OP_LIFT || s.action == OP_SET || (s.action == OP_GRAFT && opt.perk(13) > 0.0)) { return true }
     // An ungainly backup for a missed set of forceps.

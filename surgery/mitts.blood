@@ -1,0 +1,221 @@
+/// Working hands. Tracked fingers arrive as 25 joints. A controller fills in the
+/// same skeleton from its trigger and grip, so the rest of the game sees fingers.
+namespace surgery
+
+/// The tool id of an empty hand. It grabs, pulls, pokes and slaps.
+pub const BARE: u32 = 15
+
+@derive(Copy)
+struct Bones {
+    p: [math.Vec3;25] = [math.Vec3.ZERO;25]
+    live: bool = false
+}
+
+/// A rotation whose -Z runs along `ahead`, with +Y as near `up` as it can be.
+fn facing_along(ahead: math.Vec3, up: math.Vec3) -> math.Quat {
+    let back = ahead.scale(-1.0).normalize_or_zero()
+    if back.length_sq() < 0.5 { return math.Quat.IDENTITY }
+    let q = math.Quat.from_rotation_arc(math.Vec3.Z,back)
+    let u = q.mul_vec3(math.Vec3.Y)
+    let angle = std.f32.atan2(u.cross(up).dot(back),u.dot(up))
+    math.Quat.from_axis_angle(back,angle).mul(q).normalize_or_identity()
+}
+
+fn blend(a: f32, b: f32, t: f32) -> f32 { a+(b-a)*sat(t) }
+
+/// Palm down, fingers along -Z. The thumb and index meet at the origin.
+fn Bones.posed(side: f32, at: math.Vec3, q: math.Quat, pinch: f32, grasp: f32, scale: f32 = 1.0) -> Bones {
+    let b = Bones { live:true }
+    let wrist = v(0.030,0.052,0.150)
+    b.p[0] = wrist
+    let across = [0.004f32,0.024,0.043,0.060]
+    let ahead = [0.060f32,0.056,0.062,0.073]
+    let long = [1.0f32,1.09,1.0,0.80]
+    for f in 0..4u64 {
+        let j = 5+f*5
+        let curl = if f == 0 { pinch } else { std.f32.max(grasp,pinch*0.38) }
+        let far: f32 = if f == 0 { 1.0 } else { 1.0+0.72*sat(grasp) }
+        b.p[j] = wrist.add(v((across[f]-0.030)*0.5,-0.002,-0.028))
+        let p = v(across[f],0.050-0.003*f.to_f32(),ahead[f])
+        b.p[j+1] = p
+        let angle: f32 = 0.0
+        let open = [0.14f32,0.23,0.17]
+        let shut = [0.34f32,0.70,0.52]
+        let bone = [0.043f32,0.027,0.022]
+        for k in 0..3u64 {
+            angle += blend(open[k],shut[k]*far,curl)
+            p = p.add(v(0.0,-sine(angle),-cosine(angle)).scale(bone[k]*long[f]))
+            b.p[j+2+k] = p
+        }
+    }
+    let t = sat(std.f32.max(pinch,grasp*0.8))
+    b.p[1] = v(0.012,0.034,0.122)
+    b.p[2] = v(blend(-0.020,-0.013,t),blend(0.026,0.018,t),0.082)
+    b.p[3] = v(blend(-0.032,-0.012,t),blend(0.014,-0.004,t),blend(0.050,0.042,t))
+    b.p[4] = v(blend(-0.036,-0.003,t),blend(0.007,-0.014,t),blend(0.024,0.013,t))
+    for k in 0..25u64 {
+        let p = b.p[k]
+        b.p[k] = at.add(q.mul_vec3(v(p.x*side,p.y,p.z).scale(scale)))
+    }
+    b
+}
+
+fn Bones.shift(mut b: Bones, by: math.Vec3) {
+    for k in 0..25u64 { b.p[k] = b.p[k].add(by) }
+}
+
+struct Mitts {
+    balls: Vec<bxr.Entity>
+    rods: Vec<bxr.Entity>
+    palm: bxr.Entity
+    cuff: bxr.Entity
+}
+
+fn mitt_shapes(mut w: bxr.World, outfit: u32) -> [bxr.MeshId;4] {
+    let c = rubber(outfit)
+    let trim: u32 = if outfit == 1 { 0x162329 } else if outfit == 3 { 0x55202c } else { 0x075253 }
+    let ball = model(10)
+    ball.ball(math.Vec3.ZERO,math.Vec3.ONE,c,LATEX,math.Quat.IDENTITY,10)
+    let rod = model(9)
+    rod.taper(v(0.0,-0.5,0.0),v(0.0,0.5,0.0),1.0,0.93,c,LATEX,9)
+    let palm = model(14)
+    palm.ball(math.Vec3.ZERO,v(0.043,0.0165,0.050),c,LATEX,math.Quat.IDENTITY,14)
+    let cuff = model(14)
+    cuff.taper(v(0.0,0.0,-0.014),v(0.0,-0.003,0.052),0.027,0.036,c,LATEX,14)
+    for k in 0..3u64 { cuff.hoop(v(0.0,-0.001,0.008+0.011*k.to_f32()),0.0295+0.0018*k.to_f32(),0.0022,c,LATEX,rx(HALF_PI)) }
+    // A short cuff. A long sleeve would hide the patient behind the player's own arm.
+    cuff.taper(v(0.0,-0.003,0.045),v(0.0,-0.005,0.072),0.0385,0.0400,trim,CLOTH,14)
+    cuff.hoop(v(0.0,-0.005,0.071),0.0385,0.0032,c,LATEX,rx(HALF_PI))
+    cuff.ball(v(0.0,-0.005,0.072),v(0.0385,0.0385,0.007),trim,CLOTH)
+    [w.mesh(move ball.mesh),w.mesh(move rod.mesh),w.mesh(move palm.mesh),w.mesh(move cuff.mesh)]
+}
+
+fn Mitts.new(mut w: bxr.World, shapes: [bxr.MeshId;4], mat: bxr.MaterialId) -> Mitts {
+    let m = Mitts {
+        balls: pool(mut w,shapes[0],mat,20)
+        rods: pool(mut w,shapes[1],mat,19)
+        palm: w.spawn(shapes[2],mat,math.Vec3.ZERO)
+        cuff: w.spawn(shapes[3],mat,math.Vec3.ZERO)
+    }
+    m.hide(mut w)
+    m
+}
+
+fn Mitts.hide(m: Mitts, mut w: bxr.World) {
+    if !w.shown(m.palm) { return }
+    for e in m.balls { visible(mut w,e,false) }
+    for e in m.rods { visible(mut w,e,false) }
+    visible(mut w,m.palm,false)
+    visible(mut w,m.cuff,false)
+}
+
+fn Mitts.dye(m: Mitts, mut w: bxr.World, wet: f32) {
+    for e in m.balls { w.set_param(e,wet) }
+    for e in m.rods { w.set_param(e,wet) }
+    w.set_param(m.palm,wet)
+    w.set_param(m.cuff,wet*0.6)
+}
+
+fn Mitts.tint(m: Mitts, mut w: bxr.World, col: u32) {
+    for e in m.balls { w.set_color(e,col) }
+    for e in m.rods { w.set_color(e,col) }
+    w.set_color(m.palm,col)
+    w.set_color(m.cuff,col)
+}
+
+/// Four fingers of three bones on four long palm bones, then the thumb.
+fn Mitts.wear(m: Mitts, mut w: bxr.World, b: Bones, side: f32) {
+    if !b.live { m.hide(mut w); return }
+    let size = std.f32.clamp(b.p[0].distance(b.p[11])/0.096,0.72,1.22)
+    let at: u64 = 0
+    for f in 0..4u64 {
+        let j = 5+f*5
+        let r = (0.0100-0.0005*f.to_f32())*size
+        line(mut w,m.rods[at],b.p[j],b.p[j+1],r*1.42)
+        at += 1
+        for k in 1..4u64 {
+            line(mut w,m.rods[at],b.p[j+k],b.p[j+k+1],r*(1.05-0.07*k.to_f32()))
+            at += 1
+        }
+        for k in 1..5u64 {
+            let e = m.balls[f*4+k-1]
+            visible(mut w,e,true)
+            pose(mut w,e,b.p[j+k],math.Quat.IDENTITY,math.Vec3.splat(r*(if k == 1 { 1.24 } else { 1.09-0.07*k.to_f32() })))
+        }
+    }
+    for k in 1..4u64 {
+        line(mut w,m.rods[at],b.p[k],b.p[k+1],(0.0150-0.0019*k.to_f32())*size)
+        at += 1
+    }
+    for k in 1..5u64 {
+        let e = m.balls[15+k]
+        visible(mut w,e,true)
+        pose(mut w,e,b.p[k],math.Quat.IDENTITY,math.Vec3.splat((0.0157-0.0018*k.to_f32())*size))
+    }
+    let ahead = b.p[11].sub(b.p[0])
+    let across = b.p[21].sub(b.p[6]).scale(side)
+    let q = facing_along(ahead,across.cross(ahead).normalize_or_zero())
+    let middle = b.p[0].lerp(b.p[11].lerp(b.p[16],0.5),0.60)
+    visible(mut w,m.palm,true)
+    visible(mut w,m.cuff,true)
+    pose(mut w,m.palm,middle,q,math.Vec3.splat(size))
+    pose(mut w,m.cuff,b.p[0],q,math.Vec3.splat(size))
+}
+
+/// How a hand sits this frame, after comfort reach has been applied.
+@derive(Copy)
+struct Reach {
+    live: bool = false
+    bare: bool = false
+    /// Where the thumb and index close, and where the index finger ends.
+    pinch: math.Vec3 = math.Vec3.ZERO
+    finger: math.Vec3 = math.Vec3.ZERO
+    /// Points a held tool along -Z.
+    rot: math.Quat = math.Quat.IDENTITY
+    vel: math.Vec3 = math.Vec3.ZERO
+    joints: bool = false
+}
+
+/// The last tenth of an arm goes a little further than it should, so a seated
+/// player gets to the back of the table without leaning over the patient.
+fn extend(eye: math.Vec3, p: math.Vec3, reach: f32) -> math.Vec3 {
+    let to = p.sub(eye)
+    let far = sat((to.length()-0.42)/0.30)
+    eye.add(to.scale(reach*(1.0+0.11*far*far*(3.0-2.0*far))))
+}
+
+fn Game.grasp(g: Game, f: bxr.input.Frame, i: u64, a: bxr.interact.Actor, mut b: Bones) -> Reach {
+    b = Bones {}
+    if !a.active { return Reach {} }
+    let side = bxr.input.side(i)
+    let reach = std.f32.clamp(g.controls[8],0.65,1.7)
+    let bare = g.round.hands[i].tool == BARE
+    let s = g.tracking.hands[i]
+    let x = Reach { live:true,bare,vel:a.linear_vel,rot:a.aim.rot }
+    if f.has_joints(i) {
+        for k in 0..25u64 { b.p[k] = f.joint_pos(i,k) }
+        b.live = true
+        x.joints = true
+        let by = extend(f.head.pos,a.pinch,reach).sub(a.pinch)
+        b.shift(by)
+        x.pinch = a.pinch.add(by)
+        x.finger = b.p[9]
+        // A held tool is fixed to the palm, not the fingertips. Squeezing it doesn't
+        // move its tip, and a finger the cameras lose for a moment doesn't shake it.
+        let up = s.shape.palm_normal.scale(-1.0)
+        let palm = facing_along(b.p[11].sub(b.p[0]),if up.length_sq() > 0.5 { up } else { math.Vec3.Y })
+        x.rot = palm.mul(rx(-0.62))
+        if !bare { x.pinch = b.p[6].add(palm.mul_vec3(v(-0.012*side,-0.030,-0.050).scale(std.f32.clamp(s.shape.size/0.095,0.7,1.25)))) }
+    } else {
+        let d = a.aim.forward()
+        let palm = extend(f.head.pos,a.pinch,reach)
+        x.pinch = palm.add(d.scale(0.112))
+        let grip = std.f32.max(a.grab.value,s.grab.value)
+        let press = std.f32.max(a.select.value,grip)
+        // Squeezing only the grip leaves the index out: that is a pointing finger.
+        let point = grip > 0.5 && a.select.value < 0.12 && g.round.hands[i].cargo == NONE
+        b = Bones.posed(side,x.pinch,a.aim.rot.mul(rz(-0.36*side)),if point { 0.0 } else { press },grip)
+        x.finger = b.p[9]
+    }
+    x
+}

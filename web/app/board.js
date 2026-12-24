@@ -1,10 +1,12 @@
 // This surface is drawn to a mesh in the room. Its hit rectangles are in the
 // same coordinates as the labels, shared between gaze, hands and controllers.
-import {actions,parts,rooms,shop,modes,instruments,cases,incidents,species} from './catalog.js'
-import {failures,obits,detail,incidentAction,response,messages} from './ui.js'
-import {money,offer,numberLabel,rank,cleared} from './career.js'
+import {staff,benefits,tierNames,jobOffer,unitOffer} from './units.js'
+import {wards,parts,rooms,shop,modes,instruments,cases,incidents,species} from './catalog.js'
+import {failures,obits,detail} from './ui.js'
+import {money,offer,rank,cleared,clock} from './career.js'
 import {shapes} from './tools.js'
 
+const vital=['#ff5261','#50ccff','#cfaaff']
 const text='#eff7ef',dim='#adc4c5',mint='#69ffcd',amber='#ffbf68',red='#ff5261'
 const palette={
   base:['#152b30','#344b50',text], hot:['#c6182e','#ff5b6a','#fff'],
@@ -45,6 +47,25 @@ export class Board {
     const x=u*R,y=v*B
     return this.buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)
   }
+  // Largest size at which the words fit, then as many lines as they need.
+  title(str,x,y,size,color,width){
+    const c=this.c
+    str=String(str).toUpperCase()
+    do{c.font='700 '+size+'px Barlow, sans-serif'}while(c.measureText(str).width>width&&(size-=3)>30)
+    this.text(str,x,y,size,color,width,'left','Barlow')
+  }
+  wrap(str,x,y,size,color,width,gap=1.24,limit=3){
+    const c=this.c
+    c.font='700 '+size+'px Space, sans-serif'
+    const lines=['']
+    for(const word of String(str).split(' ')){
+      const next=lines.at(-1)+(lines.at(-1)?' ':'')+word
+      if(c.measureText(next).width>width&&lines.at(-1))lines.push(word)
+      else lines[lines.length-1]=next
+    }
+    lines.slice(0,limit).forEach((l,i)=>this.text(l,x,y+i*size*gap,size,color,width))
+    return Math.min(limit,lines.length)
+  }
   header(name,subtitle,go='back',label='Back'){
     this.text(name.toUpperCase(),30,47,41,text,710,'left','Barlow')
     this.text(subtitle,32,93,22,mint,909,'left','Plex')
@@ -59,19 +80,25 @@ export class Board {
   draw(time){
     const {mode,game}=this.host
     const s=this.s,a=s.state
-    const key=mode+':'+[a[79],a[21],a[11],a[52],a[53],a[24],a[59],a[10],a[236],a[336],a[337],a[338],a[339]].join('.')
-    if(!this.dirty && key===this.last && (mode!=='play'||time<this.until))return false
-    this.dirty=false;this.last=key;this.until=time+(a[18]===9||a[18]===5?.045:.125)
+    const p=mode==='play'?this.host.coach.prompt(s):null
+    // The wall is a texture upload, so it only changes when its words do.
+    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,Math.round(p.share*150),a[348],...[0,1,2,3].map(i=>Math.round(a[i])),
+      Math.floor(a[9]?a[8]:a[7])].join('|'):mode+':'+a[79]+game.terminal
+    if(!this.dirty&&(key===this.last||time<this.until))return false
+    this.dirty=false;this.last=key;this.until=time+.1
     this.buttons.length=0
     this.rect(0,0,R,B,'#3e5557');this.rect(3,3,R-6,B-6,'#071417')
     this.rect(3,3,160,4,'#f32239')
     switch(mode){
-      case 'play':this.live();break
+      case 'play':this.live(p);break
       case 'pause':this.pause();break
+      case 'tools':this.tools();break
       case 'comfort':case 'settings':this.options(mode);break
       case 'modes':this.modes();break
       case 'files':this.files();break
       case 'shop':this.shop();break
+      case 'campus':this.campus();break
+      case 'unit':this.unit();break
       case 'lab':this.lab();break
       case 'stock':this.stock();break
       case 'events':this.events();break
@@ -79,72 +106,66 @@ export class Board {
     }
     return true
   }
-  live(){
-    const s=this.s,a=s.state,d=detail(s)
-    const hover=instruments[a[339]]||instruments[a[338]]
-    const active=d.sandbox?d.held:d.tool
-    const assist=a[236]===99?'':' · BRACED'
-    this.text(d.chart.name.toUpperCase(),28,36,32,text,404,'left','Barlow')
-    this.text(Math.round(a[3])+' BPM   BP '+Math.round(a[4]),455,36,23,mint,296,'left','Plex')
-    this.text(d.time,801,36,27,a[9]&&a[8]<20?red:text,125,'left','Plex')
-    this.button(958,15,132,53,'Center','center',0,'base',22)
-    this.button(1100,15,121,53,'Pause','pause',0,'base',22)
-    const fields=['Blood','Oxygen','Sleep']
-    fields.forEach((name,i)=>{
-      const val=i===0?3:i===1?1:2
-      const x=27+i*298
-      this.button(x,81,287,65,name+' '+Math.round(a[i])+'%  +', 'station',val,a[i]<27?'alert':'base')
-      this.rect(x,142,a[i]*2.87,5,[red,'#50ccff','#cfaaff'][i])
+  // One thing to do, in letters you can read from the stool. Nothing to press.
+  live(p){
+    const a=this.s.state,lesson=a[348]>0&&a[348]<19
+    if(p.urgent!==undefined){
+      this.rect(3,3,R-6,B-6,'#3a1d08');this.rect(3,3,R-6,10,amber)
+    }else if(p.good)this.rect(3,3,R-6,10,mint)
+    this.text(p.kicker.toUpperCase(),44,62,34,p.urgent!==undefined?amber:mint,760,'left','Plex')
+    if(!lesson)this.text((a[9]?clock(Math.ceil(a[8])):clock(a[7])),1204,62,44,a[9]&&a[8]<20?red:text,300,'right','Plex')
+    else this.text(a[351]===2?'MENU: OPEN PALM TO FACE':'MENU: B OR Y',1204,62,28,dim,460,'right','Plex')
+    const wide=p.urgent!==undefined?920:1160
+    this.title(p.title,42,166,112,p.good?mint:text,wide)
+    if(p.urgent!==undefined)this.text(p.urgent,1204,186,176,amber,250,'right','Barlow')
+    this.wrap(p.good?'Good.':p.body,44,270,56,p.warn?amber:'#d9e8e2',1160)
+    if(!lesson)['Blood','Oxygen','Sleep'].forEach((name,i)=>{
+      const x=44+i*394,v=Math.round(a[i]),low=v<27
+      this.text(name,x,471,34,low?amber:dim,200)
+      this.text(v+'%',x+364,471,38,low?amber:text,150,'right','Plex')
+      this.rect(x,496,364,16,'#1a3335');this.rect(x,496,364*Math.min(1,a[i]/100),16,low?amber:vital[i])
     })
-    this.button(921,81,300,65,d.sandbox?'Stock & lab':'Table & reach',d.sandbox?'lab':'comfort')
-    if(a[11]){
-      this.text(incidents[a[11]].name.toUpperCase()+'  '+Math.ceil(a[12])+'s',28,184,28,amber,765)
-      this.text(incidents[a[11]].hint,28,223,22,text,815)
-      this.button(867,164,353,79,incidentAction[a[11]],'fix',response[a[11]],'alert')
-    }else{
-      this.text(d.stage+'    '+d.heading,28,182,30,text,880)
-      this.text(active.name+assist,1216,182,27,mint,295,'right')
-      this.text(a[24]&&a[25]>0?messages[a[24]]:d.hint,28,225,24,a[24]?amber:dim,1188)
-    }
-    this.rect(28,257,1192,12,'#1a3335')
-    if(a[18]===9&&!d.sandbox){
-      this.rect(588,257,439,12,'#24c884')
-      this.rect(28+1180*a[23],250,10,26,text)
-    }else{
-      const value=d.sandbox?a[44]:(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/Math.max(1,a[17])
-      this.rect(28,257,1192*value,12,mint)
-    }
+    const y=lesson?524:556,h=lesson?30:20
+    if(lesson)for(let i=0;i<18;i++)this.rect(44+i*64.8,y,57,h,i<p.share*18-.01?mint:i===a[348]-1?amber:'#1a3335')
+    else{this.rect(44,y,1160,h,'#1a3335');this.rect(44,y,1160*Math.min(1,p.share),h,mint)}
+  }
+  // Only for pointing play. With hands, tools come from the nurse and the racks.
+  tools(){
+    const a=this.s.state,c=this.c
+    this.header('Instruments','Select with the hand that should hold it.')
     for(let i=0;i<instruments.length;i++){
-      const x=28+(i%5)*240,y=290+Math.floor(i/5)*81
-      const l=!a[336]&&a[52]===i,r=!a[337]&&a[53]===i,c=this.c
-      this.button(x,y,230,72,'','tool',i,l||r?'selected':'base')
-      this.text(instruments[i].name,x+59,y+34,22,l||r?mint:text,147)
-      c.save();c.translate(x+10,y+16);c.lineWidth=2;c.strokeStyle=l||r?mint:dim;c.stroke(tools[i]);c.restore()
-      if(l||r)this.text(l&&r?'LR':l?'L':'R',x+217,y+14,16,amber,25,'right','Plex')
+      const x=28+(i%5)*240,y=150+Math.floor(i/5)*110
+      const l=a[52]===i,r=a[53]===i
+      this.button(x,y,230,98,'','tool',i,l||r?'selected':'base')
+      this.text(instruments[i].name,x+64,y+49,23,l||r?mint:text,145)
+      c.save();c.translate(x+12,y+29);c.lineWidth=2;c.strokeStyle=l||r?mint:dim;c.stroke(tools[i]);c.restore()
+      if(l||r)this.text(l&&r?'LR':l?'L':'R',x+217,y+18,17,amber,30,'right','Plex')
     }
-    const hint=hover?'Grip for '+hover.name:a[336]||a[337]?'Aim at the dropped tool or rack and grip to pick up.':'Point + squeeze or pinch to equip   /   A or X drops a tool'
-    this.text(hint,29,567,20,hover?mint:dim,875,'left','Plex')
-    this.button(927,540,293,53,'Recall tools','station',5,'base',21)
+    ;[['Oxygen',1],['Anesthesia',2],['Blood bag',3],['Reset',4],['Recall tools',5],['Intercom',6]].forEach(([label,id],i)=>
+      this.button(28+i*200,500,190,82,label,'station',id,'base',23))
   }
   pause(){
-    this.header('On hold',detail(this.s).chart.name+'  /  '+detail(this.s).mode.name,'resume','Resume')
-    const actions=[['Table & reach','comfort'],['Preferences','settings'],['Recenter','center'],
-      ['Admissions','modes'],['My hospital','shop'],['Restart case','retry'],['Exit to screen','exit']]
+    const {game}=this.host,d=detail(this.s),lesson=this.s.options.lesson,over=game.terminal
+    this.header(lesson&&!over?'This is the menu':'On hold',lesson?'Orientation':d.chart.name+'  /  '+d.mode.name,'resume',over?'Back':'Resume')
+    const actions=[['Table & reach','comfort'],['Preferences','settings'],['Recenter','center']]
+    if(lesson)actions.push(['Skip orientation','skip'],['Start it over','retry'],['Exit to screen','exit'])
+    else actions.push(['Admissions','modes'],['My hospital','shop'],['Restart case','retry'],['Orientation','orientation'],['Exit to screen','exit'])
     if(this.s.options.mode===2)actions.push(['Stock & lab','lab'])
-    actions.forEach(([label,cmd],i)=>this.button(28+i%3*400,147+Math.floor(i/3)*102,390,90,label,cmd))
-    this.text('Use either hand to aim at the board. Trigger, squeeze or pinch to select.',30,491,24,dim,1187)
-    this.text('B / Y opens this menu. Grip near your other hand to steady a tool.',30,541,24,mint,1187)
+    else if(this.s.settings.pointing)actions.push(['Instruments','tools'])
+    actions.forEach(([label,cmd],i)=>this.button(28+i%3*400,147+Math.floor(i/3)*112,390,100,label,cmd,0,'base',29))
+    this.text('Push the buttons with a fingertip, or point and squeeze.',30,511,28,mint,1187)
+    this.text(this.s.state[351]===2?'Open palm in front of your face: back to the patient.':'B or Y: back to the patient.',30,559,28,dim,1187)
   }
   options(mode){
     const p=this.s.settings,comfort=mode==='comfort'
-    this.header(comfort?'Table & reach':'Preferences',comfort?'Seated by default   /   Adjust to keep every target in reach.':'These preferences are saved on this device.')
+    this.header(comfort?'Table & reach':'Preferences',comfort?'Quicker: grab the rail at the front of the table and move it.':'These preferences are saved on this device.')
     const choices=comfort?[
       ['height','Table height',.04,'cm'],['reach','Reach',.1,'×'],['zoom','Magnifier',.1,'×'],['yaw','Turn patient',Math.PI/8,'°'],
       ['offsetX','Slide sideways',.05,'cm'],['offsetZ','Slide closer',.05,'cm'],
       ['movement','Movement',['Both','Smooth','Teleport','Off']],['turn','Turning',['30° snap','45° snap','Smooth']]
     ]:[
       ['gore','Blood',.25,'×'],['volume','Audio',.1,'%'],['precision','Precision',.1,'×'],
-      ['auto','Auto equip'],['guide','Target hints'],['left','Left handed'],['haptics','Haptics'],['reduced','Reduce motion']
+      ['auto','Auto equip'],['guide','Target hints'],['left','Left handed'],['voice','Nurse’s voice'],['reduced','Reduce motion']
     ]
     choices.forEach(([k,label,step,unit],i)=>{
       const x=28+(i%2)*604,y=144+Math.floor(i/2)*85
@@ -156,8 +177,15 @@ export class Board {
       if(step)this.button(x+386,y,84,67,'−','pref',[k,-1,step],'base',31)
       this.button(x+(step?481:386),y,step?84:179,67,step?'+':'Toggle','pref',[k,1,step],'base',step?31:22)
     })
-    this.button(29,505,400,77,comfort?'Reset position':'Mute / unmute',comfort?'reset':'mute')
-    this.button(446,505,422,77,comfort?(p.direct?'Direct touch':'Assisted pointing'):'Table & reach',comfort?'direct':'comfort')
+    if(comfort){
+      this.button(29,505,280,77,'Measure my reach','measure',0,'selected',23)
+      this.button(319,505,280,77,'Reset position','reset',0,'base',23)
+      this.button(609,505,280,77,p.pointing?'Using: a pointer':'Using: my hands','pointing',0,'base',23)
+      this.button(899,505,317,77,'Resume','resume',0,'hot')
+      return
+    }
+    this.button(29,505,400,77,'Mute / unmute','mute')
+    this.button(446,505,422,77,'Table & reach','comfort')
     this.button(885,505,331,77,'Resume','resume',0,'hot')
   }
   modes(){
@@ -179,6 +207,7 @@ export class Board {
   shop(){
     const h=this.host,p=h.game.save.data
     this.header('My hospital',rank(p)+'  /  '+money(p.cash)+'  /  '+cleared(p)+' cases')
+    this.button(750,23,230,74,'Ward plan','campus',0,'selected')
     shop.slice(h.offset,h.offset+12).forEach((item,i)=>{
       const x=28+i%3*400,y=150+Math.floor(i/3)*91
       const o=offer(p,item)
@@ -187,6 +216,39 @@ export class Board {
       this.text(o.why||'Buy for '+money(o.cost),x+14,y+55,19,o.why?dim:mint,359)
     })
     this.paging('Purchasing / Tap an available item to buy',shop.length)
+  }
+  campus(){
+    const h=this.host,p=h.p,t=staff(p)
+    this.header('Ward plan',money(p.cash)+'  /  '+t.free+' of '+t.total+' teams free   /   Pick a department','shop','Purchasing')
+    wards.slice(h.offset,h.offset+12).forEach((w,j)=>{
+      const x=28+j%3*400,y=151+Math.floor(j/3)*90
+      const o=unitOffer(p,w.id)
+      this.button(x,y,387,79,'','unit',w.id,o.busy?'selected':o.open?'base':'muted')
+      this.text(w.department,x+14,y+22,24,text,354)
+      this.text(o.open?tierNames[o.tier]+'  /  '+(o.busy?'On call':o.cleared+' of '+o.limit):'Finish the last department',x+14,y+54,19,o.open?mint:dim,354)
+    })
+    if(wards.length>12)this.paging('Departments',wards.length)
+    else {
+      this.button(29,484,580,74,'Uniform / '+['Teal','Midnight','Amber','Director'][p.uniform],'uniform')
+      this.button(626,484,590,74,'Career room / '+(rooms[p.room]?.name||'Automatic'),'theatre')
+    }
+  }
+  unit(){
+    const h=this.host,p=h.p,i=h.ward,w=wards[i],s=p.units[i],f=unitOffer(p,i)
+    this.header(w.department,money(p.cash)+'   /   '+tierNames[s.tier]+'   /   '+s.done+' referrals paid','campus','Ward plan')
+    const next=Math.min(3,s.tier+1)
+    this.text(tierNames[next],30,168,28,text,610)
+    this.text(s.tier===0?'Open a suite and schedule your first referral.':benefits[next],30,209,21,dim,738)
+    this.button(800,149,419,80,f.reason||'Fund for '+money(f.cost),'expand',i,f.reason?'muted':'hot')
+    this.text('One point per career discharge. Earn more locally and on three-star cases.',30,275,22,mint,1146)
+    for(const id of [1,2]){
+      if(s.job&&s.job!==id)continue
+      const job=jobOffer(p,i,id),y=s.job?321:321+(id-1)*120
+      this.text(job.name,30,y+21,26,text,780)
+      const progress=s.job?s.work+' / ':''
+      this.text(progress+job.target+' points    +'+money(job.cash)+'    +'+job.rep+' REP',30,y+62,23,amber,754)
+      this.button(849,y,369,83,job.reason||'Assign team','book',id,job.reason?'muted':'base')
+    }
   }
   lab(){
     const h=this.host
@@ -207,16 +269,56 @@ export class Board {
     this.header('Trigger incident','Force a complication in this sandbox.')
     this.row(incidents.slice(1).map(x=>x.name),160,'event',-1,3,92)
   }
+  // The next step is in the player's hands, on the charts in front of this.
   result(){
     const s=this.s,a=s.state,d=detail(s),v=s.settled
-    this.header(v.win?'Discharged':failures[a[10]],d.chart.patient+'  /  '+d.chart.name,'exit','Exit VR')
-    this.text(v.win?d.chart.discharge:obits[a[10]],30,179,26,text,1177)
-    this.text(v.win?'Score '+a[27]+'   Recovery '+a[30]+'%   Satisfaction '+a[29]+'%':'Steps completed '+a[16]+' / '+a[17],30,254,29,mint)
-    this.text(v.promotion?'Promoted to '+v.promotion:v.cash?'+'+money(v.cash)+'    +'+v.rep+' REP':d.mode.name,30,320,28,amber)
-    this.button(30,403,382,82,'Replay','retry')
-    this.button(429,403,382,82,'Admissions','modes')
-    if(s.options.mode!==10)this.button(828,403,384,82,'Next patient','next',0,'hot')
-    this.button(30,500,382,82,'My hospital','shop')
-    this.button(429,500,382,82,'Recenter','center')
+    const lesson=s.options.lesson
+    this.text(lesson?'ORIENTATION':(d.chart.patient+'  /  '+d.chart.name).toUpperCase(),44,62,32,mint,1160,'left','Plex')
+    this.title(lesson?'You’re qualified':v.win?'Discharged':failures[a[10]],42,166,124,v.win?text:red,1160)
+    this.wrap(lesson?'Bert is up and walking. We have let him believe that was planned.':v.win?d.chart.discharge:obits[a[10]],44,272,42,'#d9e8e2',1160,1.24,2)
+    if(!lesson){
+      const line=v.win?[['Score',a[27]],['Stars',a[28]+' / 3'],['Time',clock(a[7])],['Paid',v.cash?'+'+money(v.cash):'—']]:
+        [['Steps',a[16]+' / '+a[17]],['Mistakes',a[26]],['Blood',Math.round(a[0])+'%'],['Time',clock(a[7])]]
+      line.forEach(([k,n],i)=>{
+        this.text(k,44+i*294,396,29,dim,270);this.text(n,44+i*294,448,52,text,270,'left','Barlow')
+      })
+      const extra=v.promotion?'Promoted to '+v.promotion:v.referrals?.active?'Referrals paid '+v.referrals.completed.length:''
+      if(extra)this.text(extra,1204,62,30,amber,520,'right')
+    }
+    this.text(s.state[363]?'Grab a chart and drop it on the table.':'Point at a chart, hold, and drop it on the table.',44,544,40,amber,1160)
+  }
+}
+
+const CW=400,CH=543
+// Paper charts for the clipboards. Three share one texture.
+export class Charts{
+  constructor(){
+    const canvas=this.canvas=document.createElement('canvas')
+    canvas.width=CW*3;canvas.height=CH
+    this.board=Object.create(Board.prototype)
+    this.board.c=canvas.getContext('2d',{alpha:false})
+    this.faces=new Image()
+    this.faces.src=new URL('../media/patients.webp',import.meta.url).href
+    this.faces.onload=()=>{if(this.cards)this.stale=true}
+    this.draw([])
+  }
+  draw(cards){
+    const b=this.board,c=b.c,ink='#17262a'
+    this.cards=cards;this.stale=false
+    b.rect(0,0,CW*3,CH,'#efe9d8')
+    cards.forEach((card,i)=>{
+      const x=i*CW+26,w=CW-52
+      b.rect(i*CW,0,CW,66,card.color||'#c6182e')
+      b.text(card.tag.toUpperCase(),x,35,34,'#fff',w,'left','Barlow')
+      const face=this.faces
+      if(card.species!==undefined&&face.complete&&face.naturalWidth){
+        const fw=face.naturalWidth/3,fh=face.naturalHeight/2,crop=fw*190/w
+        c.drawImage(face,card.species%3*fw,Math.floor(card.species/3)*fh+(fh-crop)*.2,fw,crop,x,84,w,190)
+      }
+      const y=card.species===undefined?150:314
+      b.title(card.title,x,y,58,ink,w)
+      const n=b.wrap(card.line,x,y+54,27,'#33474b',w,1.24,4)
+      if(card.note)b.wrap(card.note,x,y+74+n*33,21,'#5b6d70',w,1.28,3)
+    })
   }
 }

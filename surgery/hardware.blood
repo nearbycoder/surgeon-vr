@@ -38,8 +38,8 @@ fn Hardware.new(mut w: bxr.World, pal: Palette, r: Round) -> Hardware {
         needle: pool(mut w,pal.dot,pal.ink,2)
         laser: pool(mut w,pal.rod,pal.ink,2)
         band: pool(mut w,pal.cube,pal.ink,2)
-        handle: pool(mut w,pal.dot,pal.paint,2)
-        bit: pool(mut w,pal.dot,pal.paint,2)
+        handle: pool(mut w,pal.dot,pal.paint,PILE)
+        bit: pool(mut w,pal.dot,pal.paint,PILE)
         plate: w.spawn(pal.base,pal.shine,v(6.0,0.8,0.0))
         pad: w.spawn(pal.base,pal.shade,v(6.0,0.802,0.0))
         stand: w.spawn(pal.dot,pal.paint,v(6.0,1.0,0.0))
@@ -111,7 +111,7 @@ fn Hardware.hand(k: Hardware, mut w: bxr.World, r: Round, b: Bench, i: u64, xr: 
     let active = hand.pointer.active
     let prim = (i == 0) == r.opt.left
     let show = !hidden && (active || (!xr && !r.opt.demo && (prim || r.opt.mode == COOP)))
-    let lost = r.monitor.incident == 3 && prim && !r.opt.demo
+    let lost = r.monitor.incident == 3 && prim && !r.opt.demo && !r.physical
     let robotic = show && id == OP_IMPLANT && !lost
     let line_on = show && (id == OP_DRAIN || id == OP_SCOPE || id == OP_SEW || id == OP_PULSE || id == OP_SCAN)
     let hold = hand.cargo != NONE

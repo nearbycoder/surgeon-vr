@@ -9,6 +9,7 @@ const groups=[
     ['quality','Effects budget',['Low','Balanced','High']],
     ['volume','Volume',0,1,.01,'%'],
     ['mute','Mute all sound'],
+    ['voice','Scrub nurse’s voice'],
     ['reduced','Reduce motion and flicker'],
     ['performance','Show frame statistics']
   ]],
@@ -22,7 +23,7 @@ const groups=[
     ['yaw','Patient rotation',-Math.PI,Math.PI,.01,'°']
   ]],
   ['Seated and standing XR',[
-    ['direct','Direct touch instead of assisted reach'],
+    ['pointing','Point from a distance instead of reaching in'],
     ['haptics','Controller haptics'],
     ['height','Table height',-.34,.34,.01,'cm'],
     ['offsetX','Slide left / right',-.3,.3,.01,'cm'],
@@ -62,7 +63,7 @@ export function preferencesDialog(game,returnTo){
   const sections=groups.map(([title,rows],i)=>`<section class="pref-list"><h3>${title}</h3>
     ${rows.map(row=>control(p,row)).join('')}
     ${i===0?'<p>Zero blood hides fluid effects. Fictional organs and wounds remain visible. Difficulty and effects budget apply to the next case.</p>':''}
-    ${i===2?'<p>Stationary is the default. The table follows your seated or standing height when you recenter. Point to operate, or choose direct touch to move the tip through 3D space.</p>':''}
+    ${i===2?'<p>Stationary is the default. The table follows your seated or standing height when you recenter. You operate with your own hands: grab, poke, pull and throw. If reaching is uncomfortable, turn on pointing to work the whole table from your lap.</p>':''}
     </section>`).join('')
   const sync=game.playing?'':`<section class="pref-list"><h3>Hospital file</h3>
     <p id="file-status">${save.ok?'Saved locally in this browser. Export a copy before changing devices or clearing site data.':'Local storage is unavailable. Export before leaving the game.'}</p>
@@ -118,7 +119,11 @@ export function instructions(game,done){
     <p><strong>Manage the monitors.</strong> Top up oxygen and anesthesia. Reserve blood bags are limited. Answer the orange incident alert before it expires. During a flood, run suction.</p>
     <p><strong>Bedside switches.</strong> Press O2, GAS or BAG beside the pillow to refill a meter. RST resets machines. KIT retrieves dropped equipment. CALL summons help with visitors and ghosts. The matching button flashes during an incident.</p>
     <p><strong>Desktop and touch.</strong> Press and drag to operate. Choose tools in the tray or use 1–9 and 0. Scroll to zoom. Q and E turn the patient. Right-drag rotates a held tool. Space or Escape pauses. In co-op, player two steers with WASD and holds Space, or uses a second finger. Tab switches which hand the tray equips.</p>
-    <p><strong>WebXR.</strong> Point a controller and squeeze, or aim a tracked hand and pinch. Either hand can choose a tool on the board. Release to let go of a part. A or X tosses a tool. Hold the other grip nearby to steady your hand. Switch to direct touch in XR settings to use physical reach. Keep both hands in front of you. Recenter from the board. Walking is optional.</p>
+    <p><strong>In a headset.</strong> Use your hands. Orientation teaches everything with one patient, and you can repeat it from Admissions.</p>
+    <p>Take a tool from the scrub nurse, a side rack or the floor by grabbing its handle. Blades, hooks, probes and suction work by touch. Saws, drills, lasers and staplers need the trigger or a pinch. With empty hands, grab organs directly, pull a cut open from both sides and poke switches with a fingertip. To let go of a tool, squeeze and release the grip, or open your hand. Swing first to throw it.</p>
+    <p><strong>Make it fit.</strong> Grab the rail at the front of the table to lift, lower or slide it. For arm length, choose Measure my reach under Table &amp; reach, then hold both arms straight out.</p>
+    <p><strong>Walk around.</strong> The left stick walks. The right stick turns, and pushing it forward teleports. A ring on the floor marks your stool. Movement and turning can be changed or switched off under Table &amp; reach.</p>
+    <p>B or Y opens the menu in front of you. With tracked hands, hold an open palm in front of your face. When a case ends, grab a chart and drop it on the table to admit the next patient.</p>
     <p><strong>Sandbox.</strong> Pick a specimen from Stock, grab it from the donor tray, and release above a socket. Run suction over a dirty surface to clean it. Use the lab controls to trigger incidents and reset the field.</p>
     <p>For players 18+. This is a fictional arcade game. Its procedures and meters provide no medical guidance.</p>
     </div><div class="sheet-actions">${button('back','Got it','check','hot')}</div>`,done)

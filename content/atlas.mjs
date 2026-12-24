@@ -60,6 +60,18 @@ export const parts = [
   ['relic','haunted crown','tooth',46,96,0,'efab42']
 ].map(([key,name,shape,radius,mass,softness,color],id)=>({id,key,name,shape,radius,mass,softness,color}))
 
+// The first referral in each pair is routine. The second pays more and
+// occupies the assigned team for longer. Slots stay stable across saves.
+const referrals = [
+  ['Return runaway appendix','Evict the vending machine from Exam 2'],
+  ['Reassemble the crash dummy','Sort a skeleton delivery by owner'],
+  ['Identify a mysterious rattle','Recover the cutlery for tonight’s banquet'],
+  ['Reset a patient’s déjà vu','Reset a patient’s déjà vu, again'],
+  ['Sign a second death certificate','Mediate a dispute over a shared arm'],
+  ['Clear a jammed smile actuator','Remove subscription ads from a spleen'],
+  ['Translate a patient’s second pulse','Separate two mutually insured hosts'],
+  ['Release a haunted wheelchair','Find out who keeps breathing in the walls']
+]
 export const wards = [
   ['Intake', 'St. Mercy’s', 'Your first job comes with an unpaid lunch break and a very paid insurance premium.', 'clinic', 'General'],
   ['Crash Cart', 'Trauma Center', 'Rebuild the skeleton before the rest of the patient notices.', 'trauma', 'Orthopedics'],
@@ -69,5 +81,5 @@ export const wards = [
   ['Warranty Void', 'Cybernetics', 'We accept most insurers and several kinds of charging cable.', 'lab', 'Engineering'],
   ['First Contact', 'Offworld Medicine', 'Three hearts. Nine lungs. One extremely complicated claim.', 'orbit', 'Xenobiology'],
   ['After Hours', 'Containment', 'The room is haunted. The equipment is leased. Try to save both.', 'crypt', 'Occult surgery']
-].map(([name,department,blurb,room,specialty],id)=>({id,name,department,blurb,room,specialty}))
+].map(([name,department,blurb,room,specialty],id)=>({id,name,department,blurb,room,specialty,referrals:referrals[id]||['Triage the waiting room','Host a surprise inspection']}))
 

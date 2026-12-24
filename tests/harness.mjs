@@ -13,7 +13,7 @@ export async function browser(){
       const page=await engine.newPage({
         viewport:{width,height},hasTouch:touch,isMobile:touch,deviceScaleFactor:scale,reducedMotion:'reduce'
       })
-      page.setDefaultTimeout(18000)
+      page.setDefaultTimeout(process.env.CI?60000:18000)
       const errors=[]
       t.after(async()=>{
         if(!t.passed||errors.length){
@@ -84,7 +84,8 @@ function runtime(kind){
     a.position.set(x,y,z)
     a.quaternion.set(-Math.sin(tilt/2),0,0,Math.cos(tilt/2))
   }
-  window.aim=(x,z,side='right')=>pose(x,1.451,-.54+z+.15,Math.PI/4,side)
+  // Pointing from afar, with the ray landing on this spot of the table.
+  window.aim=(x,z,side='right')=>{const a=game.stage.sim.state;pose(a[60]+x,a[61]+.26,a[62]+z+.21,Math.PI/4,side)}
   window.press=(value,key='trigger',side='right')=>{
     if(d.primaryInputMode==='hand')actor(side).updatePinchValue(value)
     else actor(side).updateButtonValue(key,value)
@@ -92,14 +93,55 @@ function runtime(kind){
   window.onBoard=(cmd,val,side='right')=>{
     const b=game.xr.board.buttons.find(b=>b.cmd===cmd&&(val===undefined||b.val===val))
     if(!b)throw Error('Missing button '+cmd+' on '+game.xr.mode)
-    pose(((b.x+b.w/2)/1248-.5)*.862,1.675+(.5-(b.y+b.h/2)/612)*.422,-.25,0,side)
+    const a=game.stage.sim.state
+    pose(a[352]+((b.x+b.w/2)/1248-.5)*a[355],a[353]+(.5-(b.y+b.h/2)/612)*a[356],a[354]+.3,0,side)
   }
   window.atGuide=()=>{const s=game.stage.sim.state;aim(s[64],s[66])}
+  window.tick=(n=1)=>new Promise(done=>{
+    const xr=game.xr,at=xr?.frames+n
+    const look=()=>!game.xr||game.xr!==xr||xr.frames>=at?done():setTimeout(look,6)
+    look()
+  })
+  window.until=async(test,what='',seconds=12)=>{
+    const end=performance.now()+seconds*1000
+    while(!test()){
+      if(performance.now()>end){const a=game.stage.sim.state;throw Error('Waited for '+(what||test)+' at lesson '+a[348]+', step '+a[16]+', tools '+a[52]+' '+a[53]+', page '+game.xr?.mode)}
+      await tick()
+    }
+  }
+  // Move a hand until its pinch, its fingertip or the tip of its tool is there.
+  window.seek=async(side,goal,{tip=false,finger=false,near=.012,step=.11,stop,limit=60}={})=>{
+    const i=side==='left'?0:1
+    for(let n=0;n<limit&&!stop?.();n++){
+      const a=game.stage.sim.state,to=typeof goal==='function'?goal():goal
+      const now=tip?[a[60]+a[73+i*3],a[61]+a[74+i*3],a[62]+a[75+i*3]]:[...a.slice((finger?374:368)+3*i,(finger?377:371)+3*i)]
+      const d=to.map((v,k)=>v-now[k]),l=Math.hypot(...d)
+      if(l<near)return
+      const p=actor(side).position,k=Math.min(tip?.6:1,step/l)
+      p.set(p.x+d[0]*k,p.y+d[1]*k,p.z+d[2]*k)
+      await tick(1)
+    }
+  }
+  window.spot=(x,y,z)=>{const a=game.stage.sim.state;return [a[60]+x,a[61]+y,a[62]+z]}
+  window.squeeze=async(value,side='right')=>{press(value,'squeeze',side);await tick(3)}
+  window.stick=(x,y,side='left')=>d.controllers[side].updateAxes('thumbstick',x,y)
   window.read=key=>game.stage.sim.get(key)
 }
 export const headset=(kind='Meta Quest 3')=>iwer+';('+runtime.toString()+')('+JSON.stringify(kind)+');'
+// Someone who has done orientation, optionally one who prefers to point from afar.
+export const veteran=(page,settings={})=>page.evaluate(settings=>{
+  game.save.data.oriented=true
+  Object.assign(game.save.data.settings,settings)
+  game.lobby.refresh?.()
+},settings)
 export async function enter(page){
   await page.getByRole('button',{name:'Start in VR'}).click()
+  // Software rendering takes a quarter of a second per stereo frame. Drawing
+  // every sixth one, or fewer on a small build machine, still runs the whole renderer, and leaves the game a playable rate.
+  await page.evaluate(every=>{
+    const draw=game.stage.draw;let n=0
+    game.stage.draw=function(...a){if(!(n++%every))draw.apply(this,a)}
+  },process.env.CI?24:6)
   await page.waitForFunction(()=>game.xr?.frames>=4,null,{polling:40,timeout:35000})
 }
 export async function frames(page,n=3){

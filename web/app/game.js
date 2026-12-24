@@ -1,5 +1,5 @@
 import {Lobby} from './lobby.js'
-import {Save,settle,options,pick} from './career.js'
+import {Save,settle,options,lesson,pick} from './career.js'
 import {Dialog,$,button,toast,escapeText} from './ui.js'
 import {icons,icon} from './icons.js'
 import {Stage} from './stage.js'
@@ -71,6 +71,7 @@ export class Game {
     $('#loading').hidden=false
     document.body.classList.add('operating')
     try{
+      if(this.xr)await this.xr.fade()
       const s=await this.stage.load(o)
       if(!s||this.serial!==serial)return
       this.playing=true
@@ -184,10 +185,12 @@ export class Game {
   }
   retry(){
     const {mode,id,shift,room,body,seed}=this.stage.sim.options
+    if(this.stage.sim.options.lesson){this.start(lesson(this.save.data));return}
     this.start(options(this.save.data,{mode,id,shift,room,body,seed}))
   }
   next(){
     const o=this.stage.sim.options,mode=o.mode
+    if(o.lesson){this.start(options(this.save.data,{mode:0,id:pick(0,this.save.data)}));return}
     const shift=[1,3].includes(mode)?o.shift+1:0
     const id=pick(mode,this.save.data,o.id)
     this.lobby.id=id

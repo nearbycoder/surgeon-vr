@@ -91,7 +91,7 @@ test('desktop input inverts the camera after turning, sliding, lifting or zoomin
   }
 })
 test('physical inputs can change handedness and brace, with a clean return to flat play',()=>{
-  const s=new Simulation(module)
+  const s=new Simulation(module,{settings:{pointing:true}})
   try{
     s.flat(0,0)
     s.configure({left:true})

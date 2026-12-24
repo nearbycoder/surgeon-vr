@@ -1,0 +1,431 @@
+/// Orientation day. One rehearsed patient, one new thing to do with your hands at
+/// a time. Each lesson waits for the real action, so it can't be skipped by reading.
+namespace surgery
+
+pub const L_HANDS: u32 = 1
+pub const L_ARMS: u32 = 2
+pub const L_TABLE: u32 = 3
+pub const L_LIGHTS: u32 = 4
+pub const L_SCALPEL: u32 = 5
+pub const L_CUT: u32 = 6
+pub const L_TOSS: u32 = 7
+pub const L_OPEN: u32 = 8
+pub const L_POKE: u32 = 9
+pub const L_GRAB: u32 = 10
+pub const L_DROP: u32 = 11
+pub const L_SUCTION: u32 = 12
+pub const L_CLEAN: u32 = 13
+pub const L_POWER: u32 = 14
+pub const L_BREAK: u32 = 15
+pub const L_WALK: u32 = 16
+pub const L_HOOK: u32 = 17
+pub const L_STITCH: u32 = 18
+pub const L_DONE: u32 = 19
+
+/// Bert again, before anyone has found the duck.
+pub fn rehearsal() -> Chart {
+    let c = chart(0)
+    c.covered = true
+    c.steps = [0u32;24]
+    for (i,a) in [(0u64,OP_TRACE),(1u64,OP_SPREAD),(2u64,OP_LIFT),(3u64,OP_DRAIN),(4u64,OP_SEW)] {
+        c.steps[i] = Step { action:a,slot:4,item:ITEM_DUCK }.pack()
+    }
+    c.count = 5
+    c
+}
+
+@derive(Copy)
+struct Lesson {
+    id: u32 = 0
+    clock: f32 = 0.0
+    /// Time left to enjoy the last one.
+    cheer: f32 = 0.0
+    held: f32 = 0.0
+    lost: f32 = 0.0
+    touches: u32 = 0
+    opened: bool = false
+    /// The reset switch went down, however briefly.
+    pushed: bool = false
+}
+
+/// Whether the scrub nurse may hand anything over yet.
+fn Lesson.issues(l: Lesson) -> bool {
+    l.id == 0 || l.id == L_SCALPEL || l.id == L_CUT || l.id == L_SUCTION || l.id == L_CLEAN || l.id == L_HOOK || l.id == L_STITCH
+}
+
+/// On a flat screen there are no arms to raise and no tools to throw.
+fn spatial(id: u32) -> bool {
+    id == L_HANDS || id == L_ARMS || id == L_TABLE || id == L_WALK || id == L_LIGHTS || id == L_SCALPEL || id == L_TOSS || id == L_POKE || id == L_SUCTION || id == L_BREAK || id == L_HOOK
+}
+
+fn Game.holding(g: Game, action: u32) -> bool {
+    let step = Step { action,slot:4,item:ITEM_DUCK }
+    for i in 0..2u64 { if g.round.hands[i].tool != BARE && accepts(step,g.round.hands[i].tool,g.round.opt) { return true } }
+    false
+}
+
+fn Game.learned(g: Game) -> bool {
+    let r = g.round
+    let l = g.lesson
+    if !g.xr && spatial(l.id) { return true }
+    match l.id {
+        1 => l.held > 0.55
+        2 => g.fit.measured
+        3 => g.fit.moved && g.fit.held == NONE
+        4 => l.pushed || r.pressed[3] > 0.0
+        5 => g.holding(OP_TRACE) || r.progress > 0
+        6 => r.progress >= 1
+        7 => (r.hands[0].tool == BARE && r.hands[1].tool == BARE) || r.progress >= 2
+        8 => r.progress >= 2
+        9 => r.touches > l.touches || r.progress >= 3
+        10 => r.hands[0].cargo == r.target.slot || r.hands[1].cargo == r.target.slot || r.progress >= 3
+        11 => r.progress >= 3
+        12 => g.holding(OP_DRAIN) || r.progress >= 4
+        13 => r.progress >= 4
+        14 => l.clock > 0.5 && r.monitor.incident == 0
+        15 => l.opened && !r.paused
+        16 => !g.can_walk() || (l.opened && std.f32.hypot(g.eye.x-g.bench.center.x,g.eye.z-g.bench.center.z-0.455) < 0.36)
+        17 => g.holding(OP_SEW) || r.progress >= 5
+        18 => r.progress >= 5
+        _ => false
+    }
+}
+
+/// Thumbsticks walk. Bare hands have none, so their lesson is skipped.
+fn Game.can_walk(g: Game) -> bool { g.controls[12] != 3.0 && !g.reach[0].joints && !g.reach[1].joints }
+
+fn Game.enrol(mut g: Game, id: u32) {
+    let same = id < g.lesson.id
+    g.lesson = Lesson { id,touches:g.round.touches }
+    if id == L_ARMS { g.fit.measuring = true; g.fit.measured = false; g.fit.clock = 0.0; g.fit.steady = 0.0; g.fit.span = 0.0 }
+    if id == L_TABLE { g.fit.moved = false }
+    if id == L_POWER { g.round.monitor.incite(1,g.round.opt); g.round.cue(SFX_ALARM,v(0.3,0.4,-0.42)) }
+    if same { g.round.cue(SFX_FAULT,v(0.0,0.3,-0.2),NONE,0.3) }
+}
+
+fn Game.teach(mut g: Game, dt: f32) {
+    if !g.round.opt.lesson || g.lesson.id == L_DONE { return }
+    if g.lesson.id == 0 { g.enrol(L_HANDS) }
+    if g.round.paused { if g.xr { g.lesson.opened = true }; return }
+    if g.lesson.cheer > 0.0 {
+        g.lesson.cheer -= dt
+        if g.lesson.cheer <= 0.0 { g.enrol(g.lesson.id+1) }
+        return
+    }
+    let l = g.lesson
+    l.clock += dt
+    if l.id == L_WALK && !l.opened && std.f32.hypot(g.eye.x-FAR_MARK.x,g.eye.z-FAR_MARK.z) < 0.38 {
+        l.opened = true
+        g.round.cue(SFX_CLEAR,v(0.0,0.3,-0.2),NONE,0.6)
+    }
+    if l.id == L_HANDS {
+        let high = [g.reach[0].live && g.reach[0].pinch.y > g.bench.center.y+0.17,g.reach[1].live && g.reach[1].pinch.y > g.bench.center.y+0.17]
+        // One hand will do for anyone who only ever raises one.
+        let up = (high[0] && high[1]) || (l.clock > 9.0 && (high[0] || high[1]))
+        l.held = if up { l.held+dt } else { std.f32.max(0.0,l.held-dt*2.0) }
+    }
+    g.lesson = l
+    if g.learned() {
+        // A lesson that was already true needs no applause.
+        if l.clock <= dt*1.5 || !g.xr { g.enrol(l.id+1); return }
+        g.lesson.cheer = if l.id == L_GRAB || l.id == L_CUT { 0.35 } else { 0.85 }
+        if g.round.count == 0 { g.round.cue(SFX_CLEAR,v(0.0,0.3,-0.2),NONE,0.7) }
+        return
+    }
+    if !g.xr { return }
+    // Dropping the duck early, or the tool, goes back one step.
+    let missing = (l.id == L_DROP && g.round.hands[0].cargo == NONE && g.round.hands[1].cargo == NONE)
+        || (l.id == L_CUT && !g.holding(OP_TRACE)) || (l.id == L_CLEAN && !g.holding(OP_DRAIN)) || (l.id == L_STITCH && !g.holding(OP_SEW))
+    g.lesson.lost = if missing { l.lost+dt } else { 0.0 }
+    if g.lesson.lost > 0.5 { g.enrol(l.id-1) }
+}
+
+// ── Showing, rather than telling ───────────────────────────────────────────────
+
+const SHOW_NONE: u32 = 0
+const SHOW_PRESS: u32 = 1
+const SHOW_GRAB: u32 = 2
+const SHOW_CARRY: u32 = 3
+const SHOW_TAKE: u32 = 4
+const SHOW_TRACE: u32 = 5
+const SHOW_RAISE: u32 = 6
+const SHOW_PULL: u32 = 7
+const SHOW_PALM: u32 = 8
+const SHOW_TOSS: u32 = 9
+const SHOW_POKE: u32 = 10
+const SHOW_SLAP: u32 = 11
+const SHOW_HOLD: u32 = 12
+const SHOW_ARMS: u32 = 13
+const SHOW_LIFT: u32 = 14
+const SHOW_WALK: u32 = 15
+const SHOW_KEY: u32 = 16
+
+@derive(Copy)
+struct Show {
+    kind: u32 = 0
+    from: math.Vec3 = math.Vec3.ZERO
+    to: math.Vec3 = math.Vec3.ZERO
+    /// Worth an arrow even to somebody who knows the ropes.
+    urgent: bool = false
+}
+
+struct Guide {
+    ghosts: Vec<Mitts> = []
+    arrow: bxr.Entity
+    label: bxr.ui.Text
+    clock: f32 = 0.0
+    idle: f32 = 0.0
+    key: u32 = 0
+    kind: u32 = 0
+    glow: f32 = 0.0
+}
+
+fn Guide.new(mut w: bxr.World, pal: Palette, shapes: [bxr.MeshId;4]) -> Guide {
+    let mist = w.material(bxr.Material {
+        shade: bxr.abi.SHADE_GLOW, flags: bxr.abi.MATF_BLEND, emissive: math.Vec3.splat(1.1), layer: 13
+        params: math.Vec4.new(1.5,1.6,0.0,0.0)
+    })
+    let m = model(14)
+    m.taper(v(0.0,0.030,0.0),math.Vec3.ZERO,0.019,0.001,PEARL,MATTE,14)
+    m.drum(v(0.0,0.048,0.0),0.0085,0.036,PEARL,MATTE)
+    let arrow = w.spawn(mesh_of(mut w,move m),pal.ink,math.Vec3.ZERO)
+    w.set_shown(arrow,false)
+    let label = words(mut w,pal," ",math.Vec3.ZERO,0.0155,0xffd28a)
+    label.show(mut w,false)
+    let g = Guide { arrow,label }
+    for _ in 0..2u64 { g.ghosts.push(Mitts.new(mut w,shapes,mist)) }
+    g
+}
+
+fn caption(kind: u32) -> str {
+    match kind {
+        1 => "PUSH"
+        2 => "GRAB"
+        3 => "DROP IT HERE"
+        4 => "TAKE THIS"
+        5 => "START HERE"
+        7 => "PULL APART"
+        10 => "POKE IT"
+        11 => "SLAP IT"
+        12 => "HOLD IT HERE"
+        14 => "HOLD AND LIFT"
+        15 => "WALK HERE"
+        16 => "PRESS B"
+        17 => "PRESS Y"
+        _ => " "
+    }
+}
+
+fn Game.showing(g: Game) -> Show {
+    let r = g.round
+    let b = g.bench
+    if !r.physical || r.opt.demo { return Show {} }
+    if g.cards.count > 0 {
+        for i in 0..g.cards.count.to_u64() { if g.cards.held[i] != NONE { return Show { kind:SHOW_CARRY,from:g.cards.pos[i],to:b.world(v(0.0,0.06,-0.04)),urgent:true } } }
+        let i = if g.cards.count > 1 { 1u64 } else { 0u64 }
+        return Show { kind:SHOW_GRAB,from:g.cards.pos[i],to:b.world(v(0.0,0.06,-0.04)),urgent:true }
+    }
+    if r.paused || r.monitor.result != RUNNING || g.lesson.cheer > 0.0 { return Show {} }
+    let offered = g.nurse.tool != NONE && g.nurse.out > 0.75
+    let take = Show { kind:SHOW_TAKE,from:g.nurse.grip,to:g.nurse.grip.add(v(0.0,0.04,0.10)) }
+    let id = r.monitor.incident
+    if id > 0 {
+        if id == 9 { return Show { kind:SHOW_SLAP,from:g.spook,to:g.spook,urgent:true } }
+        if id == 7 || id == 3 { if offered { take.urgent = true; return take } }
+        let key = response(id)
+        if key > 0 && key < 7 { let at = b.world(b.button_at(key)); return Show { kind:SHOW_PRESS,from:at,to:at,urgent:true } }
+    }
+    match g.lesson.id {
+        1 => return Show { kind:SHOW_RAISE }
+        2 => return Show { kind:SHOW_ARMS }
+        3 => {
+            let at = b.world(v(0.0,RAIL_Y,RAIL_Z))
+            return Show { kind:SHOW_LIFT,from:at,to:at.add(v(0.0,0.10,0.0)),urgent:true }
+        }
+        4 => { let at = b.world(b.button_at(4)); return Show { kind:SHOW_PRESS,from:at,to:at,urgent:true } }
+        7 => {
+            let from = g.reach[if r.opt.left { 0u64 } else { 1u64 }].pinch
+            return Show { kind:SHOW_TOSS,from:b.world(v(0.24,0.18,0.10)),to:from }
+        }
+        9 => { let at = b.world(r.parts[7].pos.add(v(0.0,r.parts[7].radius*0.5,0.0))); return Show { kind:SHOW_POKE,from:at,to:at,urgent:true } }
+        14 => return Show {}
+        15 => {
+            if g.reach[0].joints || g.reach[1].joints { return Show { kind:SHOW_PALM } }
+            // Whichever controller has its hands free.
+            let i: u64 = if g.reach[1].bare { 1 } else { 0 }
+            let at = g.reach[i].pinch.add(v(0.0,0.03,0.0))
+            return Show { kind:SHOW_KEY+(1-i).to_u32(),from:at,to:at,urgent:true }
+        }
+        16 => {
+            let at = if g.lesson.opened { v(b.center.x,0.95,b.center.z+0.455) } else { FAR_MARK.add(v(0.0,1.05,0.0)) }
+            return Show { kind:SHOW_WALK,from:at,to:at,urgent:true }
+        }
+        _ => {}
+    }
+    if offered { take.urgent = g.lesson.id > 0 || r.opt.id < 3; return take }
+    if !g.lesson.issues() && !accepts(r.target,BARE,r.opt) { return Show {} }
+    let from = b.world(r.route.node(r.node))
+    if carrying(r.target.action) {
+        if r.hands[0].cargo != NONE || r.hands[1].cargo != NONE { return Show { kind:SHOW_CARRY,from,to:b.world(r.route.node(1)) } }
+        return Show { kind:SHOW_GRAB,from:b.world(r.guide()),to:b.world(r.route.node(1)) }
+    }
+    if r.target.action == OP_SPREAD && r.hands[0].tool == BARE && r.hands[1].tool == BARE { return Show { kind:SHOW_PULL,from:b.world(v(0.0,0.06,0.0)) } }
+    let held = r.target.action == OP_DRAIN || r.target.action == OP_DRILL || r.target.action == OP_PULSE
+    if !g.holding(r.target.action) { return Show {} }
+    Show { kind:if held { SHOW_HOLD } else { SHOW_TRACE },from,to:b.world(r.route.node(r.route.count-1)) }
+}
+
+/// Seconds since the player last got anywhere.
+fn Game.patience(mut g: Game, dt: f32) {
+    let r = g.round
+    let key = r.stage_id*1009+r.node*83+r.hands[0].tool*7+r.hands[1].tool*11+r.hands[0].cargo+r.hands[1].cargo*3+g.lesson.id*9973+(if r.paused { 5u32 } else { 0u32 })
+    if key != g.guide.key || r.charging != NONE || r.meter > 0.02 { g.guide.key = key; g.guide.idle = 0.0 }
+    g.guide.idle += dt
+}
+
+fn Game.demonstrate(mut g: Game, mut w: bxr.World, dt: f32) {
+    g.patience(dt)
+    let s = g.showing()
+    let wanted = g.controls[36] > 0.0
+    let lesson = g.lesson.id > 0 && g.lesson.id < L_DONE
+    if s.kind != g.guide.kind { g.guide.kind = s.kind; g.guide.clock = 0.0; g.guide.glow = 0.0 }
+    g.guide.clock += dt
+    let busy = g.guide.idle < (if lesson || g.cards.count > 0 { 0.9 } else { 9.0 })
+    let arrow = wanted && s.kind != SHOW_NONE && s.kind != SHOW_RAISE && s.kind != SHOW_ARMS && s.kind != SHOW_PALM && s.kind != SHOW_TOSS && (s.urgent || lesson || g.guide.idle > 4.0)
+    let at = if s.kind == SHOW_CARRY { s.to } else { s.from }
+    visible(mut w,g.guide.arrow,arrow)
+    g.guide.label.show(mut w,arrow)
+    if arrow {
+        let hop = if g.round.opt.reduced { 0.0 } else { 0.013*std.f32.abs(sine(g.guide.clock*3.4)) }
+        let p = at.add(v(0.0,0.055+hop,0.0))
+        // Behind the player or under their nose. Point the way from where they are looking.
+        let to = p.sub(g.eye).normalize_or_zero()
+        let off = std.f32.acos(std.f32.clamp(to.dot(g.gaze),-1.0,1.0))
+        if off > 0.72 {
+            let way = to.sub(g.gaze.scale(to.dot(g.gaze))).normalize_or_zero()
+            let near = g.eye.add(g.gaze.scale(0.40)).add(way.scale(0.165+hop*0.6))
+            pose(mut w,g.guide.arrow,near,math.Quat.from_rotation_arc(v(0.0,-1.0,0.0),way),math.Vec3.splat(0.62))
+            color(mut w,g.guide.arrow,0xffc45e)
+            // The words sit on the inside of the arrow, and clear of it.
+            let tag = near.sub(way.scale(0.055)).add(v(0.0,0.030,0.0))
+            g.guide.label.set(mut w,caption(s.kind))
+            g.guide.label.place(mut w,bxr.input.Pose { pos:tag,rot:bxr.ui.facing(tag,g.eye) })
+        } else {
+        let col: u32 = if g.round.monitor.incident > 0 { 0xff7a5c } else { 0xffc45e }
+        pose(mut w,g.guide.arrow,p,math.Quat.IDENTITY)
+        color(mut w,g.guide.arrow,col)
+        g.guide.label.set(mut w,caption(s.kind))
+        let sign = p.add(v(0.0,0.088,0.0))
+        g.guide.label.place(mut w,bxr.input.Pose { pos:sign,rot:bxr.ui.facing(sign,g.eye) })
+        }
+    }
+    let show = wanted && s.kind != SHOW_NONE && s.kind != SHOW_WALK && s.kind < SHOW_KEY && !busy
+    g.guide.glow = sat(g.guide.glow+(if show { dt*2.4 } else { -dt*5.0 }))
+    if g.guide.glow <= 0.0 || s.kind == SHOW_NONE {
+        for m in g.guide.ghosts { m.hide(mut w) }
+        return
+    }
+    g.ghosts(mut w,s)
+}
+
+fn ease(t: f32, a: f32, b: f32) -> f32 { let u = sat((t-a)/(b-a)); u*u*(3.0-2.0*u) }
+
+/// Two pale hands play the motion on a loop until the real ones have it.
+fn Game.ghosts(g: Game, mut w: bxr.World, s: Show) {
+    let main: u64 = if g.round.opt.left { 0 } else { 1 }
+    let side = bxr.input.side(main)
+    let span: f32 = if s.kind == SHOW_TRACE { 2.9 } else { 2.3 }
+    let t = std.f32.rem_euclid(g.guide.clock,span)/span
+    let q = g.bench.rot.mul(rx(-0.42)).mul(ry(0.16*side)).mul(rz(-0.24*side))
+    let fade = ease(t,0.0,0.12)*(1.0-ease(t,0.88,1.0))
+    let both = s.kind == SHOW_RAISE || s.kind == SHOW_PULL || s.kind == SHOW_ARMS || s.kind == SHOW_LIFT
+    for i in 0..2u64 {
+        let m = g.guide.ghosts[i]
+        if !both && i != main { m.hide(mut w); continue }
+        let k = bxr.input.side(i)
+        let at = s.from
+        let turn = q
+        let pinch: f32 = 0.0
+        let fist: f32 = 0.0
+        let tip = false
+        match s.kind {
+            1 | 10 => {
+                let u = ease(t,0.12,0.45)*(1.0-ease(t,0.60,0.86))
+                at = s.from.add(v(0.03*side,0.075,0.105).scale(1.0-u)).sub(v(0.0,0.012*u,0.0))
+                fist = 1.0
+                tip = true
+            }
+            2 => {
+                let u = ease(t,0.05,0.30)
+                at = s.from.add(v(0.02*side,0.085,0.09).scale(1.0-u)).lerp(s.to.add(v(0.0,0.07,0.0)),ease(t,0.46,0.84))
+                pinch = ease(t,0.30,0.42)*(1.0-ease(t,0.84,0.90))
+                fist = pinch*0.6
+            }
+            3 => {
+                at = s.from.add(v(0.0,0.06,0.0)).lerp(s.to.add(v(0.0,0.07,0.0)),ease(t,0.10,0.66))
+                pinch = 1.0-ease(t,0.72,0.82)
+                fist = pinch*0.6
+            }
+            4 => {
+                let u = ease(t,0.05,0.38)
+                at = s.from.add(v(0.0,-0.02,0.15).scale(1.0-u)).lerp(s.to,ease(t,0.56,0.86))
+                pinch = ease(t,0.38,0.50)
+                fist = pinch
+                turn = g.nurse.rot.mul(rz(-0.3*side))
+            }
+            5 => {
+                let n = g.round.route.count
+                let u = ease(t,0.14,0.86)*(n-g.round.node-1).to_f32()
+                let j = std.num.min(g.round.node+u.to_u32(),n-1)
+                let a = g.bench.world(g.round.route.node(j))
+                at = a.lerp(g.bench.world(g.round.route.node(std.num.min(j+1,n-1))),u-u.to_u32().to_f32()).add(v(0.0,0.070,0.082))
+                pinch = 1.0
+                fist = 0.6
+            }
+            12 => {
+                at = s.from.add(v(0.0,0.074,0.086)).add(v(0.02*sine(t*TAU),0.0,0.014*cosine(t*TAU)))
+                pinch = 1.0
+                fist = 0.7
+            }
+            6 => {
+                at = g.bench.world(v(k*0.185,0.12+0.15*ease(t,0.05,0.5),0.05))
+                turn = rx(0.85).mul(rz(0.12*k))
+            }
+            13 => {
+                at = g.bench.world(v(k*0.16,0.24,0.18-0.34*ease(t,0.05,0.42)))
+                turn = rx(0.06)
+            }
+            14 => {
+                at = s.from.add(v(k*0.13,0.0,0.0)).lerp(s.to.add(v(k*0.13,0.0,0.0)),ease(t,0.36,0.62)*(1.0-ease(t,0.70,0.90)))
+                pinch = ease(t,0.12,0.28)
+                fist = pinch
+                turn = rx(-0.35)
+            }
+            7 => {
+                at = s.from.add(v(k*(0.022+0.135*ease(t,0.30,0.76)),0.012,0.0))
+                pinch = ease(t,0.12,0.26)
+                fist = pinch
+                turn = rx(-0.65).mul(ry(0.42*k))
+            }
+            8 => {
+                at = g.bench.world(v(k*0.12,0.25,0.12))
+                turn = rx(1.25).mul(ry(PI*ease(t,0.15,0.55)))
+            }
+            9 => {
+                let u = ease(t,0.32,0.62)
+                at = s.from.add(v(0.26*u*side,0.17*u,0.05*u))
+                fist = 1.0-ease(t,0.52,0.60)
+                pinch = fist
+            }
+            _ => {
+                let u = ease(t,0.25,0.45)
+                at = s.from.add(v(side*(0.16-0.30*u),0.02,0.06))
+                turn = q.mul(ry(0.7*side*(1.0-2.0*u)))
+            }
+        }
+        let bones = Bones.posed(k,at,turn,pinch,fist)
+        if tip { bones.shift(at.sub(bones.p[9])) }
+        m.wear(mut w,bones,k)
+        m.tint(mut w,bxr.rgba(0.30,1.0,0.86,g.guide.glow*(if both || s.kind == SHOW_PALM { 0.9 } else { fade*0.9 })))
+    }
+}

@@ -115,6 +115,18 @@ pub fn Round.drop(mut r: Round, h: u32) {
         let inside = if r.target.action == OP_LIFT { pan || landed } else {
             gap(p,at) <= 0.062 * r.opt.precision || gap(r.parts[j].pos,at) < 0.05
         }
+        // Bare hands may fling an extraction anywhere that isn't the patient.
+        let clear = std.f32.abs(p.x) > 0.245 || p.z > 0.27 || p.y > 0.23
+        if r.physical && r.target.action == OP_LIFT && (inside || clear) {
+            r.eject(j,r.parts[j].pos,hand.vel)
+            r.monitor.leak += 0.38
+            r.hands[i].cargo = NONE
+            r.hands[i].job = false
+            r.hands[i].latched = false
+            r.cue(if inside { SFX_PAN } else { SFX_DROP },r.location,h)
+            r.finish_step(h)
+            return
+        }
         if !inside {
             r.cancel_grab(h)
             r.tell(2)

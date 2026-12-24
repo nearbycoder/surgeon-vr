@@ -20,6 +20,7 @@ pub struct Options {
     pub quality: u32 = 1
     pub precision: f32 = 1.0
     pub gear: [u32; 24] = [0; 24]
+    pub unit: u32 = 0
     pub room: u32 = NONE
     pub uniform: u32 = 0
     pub demo: bool = false
@@ -28,6 +29,8 @@ pub struct Options {
     pub auto_tool: bool = true
     pub left: bool = false
     pub reduced: bool = false
+    /// Orientation day: a rehearsed case on which nothing decays.
+    pub lesson: bool = false
 }
 
 pub fn Options.perk(o: Options, i: u64) -> f32 {
@@ -85,6 +88,8 @@ pub fn Monitor.new(c: Chart, opt: Options, mut dice: anatomy.Dice) -> Monitor {
     if opt.mode == CAREER {
         m.risk *= 0.77 + 0.078 * c.ward.to_f32()
         if opt.id == 0 { m.until = 85.0; m.risk *= 0.72 }
+        if opt.unit >= 2 { m.bags += 1 }
+        if opt.unit >= 3 { m.risk *= 0.88 }
     }
     if opt.mode == SPEED {
         m.timed = true
@@ -195,6 +200,24 @@ pub fn Monitor.events_step(mut m: Monitor, opt: Options, dt: f32, mut dice: anat
             m.incite(next, opt)
         }
     }
+}
+
+/// Orientation keeps the heart beating and the clock running. Nobody can lose.
+pub fn Monitor.rest(mut m: Monitor, dt: f32) {
+    m.beat = false
+    if m.result != RUNNING || dt <= 0.0 { return }
+    m.elapsed += dt
+    m.bonus = std.f32.max(0.0, m.bonus - dt)
+    m.reaction = std.f32.max(0.0, m.reaction - dt)
+    m.shocked = std.f32.max(0.0, m.shocked - dt)
+    m.air_wait = std.f32.max(0.0, m.air_wait - dt)
+    m.gas_wait = std.f32.max(0.0, m.gas_wait - dt)
+    m.stress = std.f32.max(0.0, m.stress - dt * 0.2)
+    m.leak = std.f32.min(0.9, std.f32.max(0.0, m.leak - dt * 0.05))
+    m.blood = std.f32.max(88.0, m.blood)
+    m.phase += dt * m.bpm / 60.0
+    if m.phase >= 1.0 { m.phase -= 1.0; m.beat = true }
+    m.pressure = 114.0 + (1.0 - m.phase) * 4.0
 }
 
 pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut dice: anatomy.Dice) {

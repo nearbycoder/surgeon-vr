@@ -41,7 +41,7 @@ export function detail(s){
   const a=s.state
   const chart=cases[s.options.id]
   const step=actions[a[18]]
-  const held=instruments[a[52+Number(!s.settings.left)]]
+  const held=instruments[a[52+Number(!s.settings.left)]]||{id:15,name:'Bare hand',guide:'Grab, pull, poke or throw.'}
   const part=parts[a[20]]
   const tool=instruments[step.tool]
   const mode=modes[s.options.mode]

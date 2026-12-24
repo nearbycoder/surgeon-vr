@@ -13,7 +13,7 @@
     "start": "node tools/serve.mjs",
     "build": "node tools/build.mjs",
     "test": "node tools/test.mjs",
-    "test:browser": "node --test --test-timeout=240000 tests/browser.test.mjs",
+    "test:browser": "node --test --test-timeout=600000 tests/browser.test.mjs tests/headset.test.mjs",
     "bench": "node tools/bench.mjs",
     "content": "node tools/content.mjs",
     "test:all": "node tools/test.mjs --native --browser",

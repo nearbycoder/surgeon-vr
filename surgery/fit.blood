@@ -1,0 +1,155 @@
+/// The theatre adjusts to whoever turns up. Lift the table by its rail, stretch
+/// both arms once to set the reach, and walk around all of it.
+namespace surgery
+
+/// Reach the table was laid out for, from the shoulder to the grip.
+const ARM: f32 = 0.60
+const RAIL_Y: f32 = -0.015
+const RAIL_Z: f32 = 0.350
+
+@derive(Copy)
+struct Fit {
+    height: f32 = 0.0
+    forward: f32 = 0.0
+    reach: f32 = 1.0
+    /// The last numbers the host sent. A change there wins. Otherwise the player's does.
+    told: [f32;3] = [0.0,0.0,1.0]
+    held: u32 = NONE
+    grab: math.Vec3 = math.Vec3.ZERO
+    from: math.Vec3 = math.Vec3.ZERO
+    moved: bool = false
+    /// Waiting for a pair of outstretched arms.
+    measuring: bool = false
+    measured: bool = false
+    clock: f32 = 0.0
+    steady: f32 = 0.0
+    span: f32 = 0.0
+    tick: f32 = 0.0
+}
+
+fn Fit.hear(mut t: Fit, height: f32, forward: f32, reach: f32) {
+    if height != t.told[0] { t.height = height }
+    if forward != t.told[1] { t.forward = forward }
+    if reach != t.told[2] { t.reach = reach }
+    t.told = [height,forward,reach]
+}
+
+/// Where the bench belongs for this player and this way of playing.
+fn Game.settle(mut g: Game) {
+    let near = g.xr && g.controls[17] <= 0.0
+    let z: f32 = if near { -0.455 } else { -0.54 }
+    g.bench.center = v(g.controls[10],g.anchor+g.fit.height,z+g.fit.forward)
+    g.bench.desk = if near { v(0.0,0.066,0.145) } else { math.Vec3.ZERO }
+}
+
+/// The rail along the near edge. Hold it and the table goes where the hand goes.
+fn Game.rail(mut g: Game, i: u64, a: bxr.interact.Actor, x: Reach) -> bool {
+    let me = i.to_u32()
+    let pressed = a.grab.held || a.select.held
+    // Opening and closing the fingers moves the pinch. The knuckles stay put.
+    let knuckle = if x.joints { g.bones[i].p[6] } else { x.pinch }
+    if g.fit.held == me {
+        if !pressed || !x.live {
+            g.fit.held = NONE
+            g.round.cue(SFX_TICK,v(0.0,RAIL_Y,RAIL_Z),me,0.8)
+            return false
+        }
+        let to = knuckle.sub(g.fit.grab)
+        let height = std.f32.clamp(g.fit.from.y+to.y,-0.34,0.34)
+        let forward = std.f32.clamp(g.fit.from.z+to.z,-0.30,0.16)
+        // A soft ratchet, so there is something to feel under the fingers.
+        g.fit.tick += std.f32.abs(height-g.fit.height)
+        if g.fit.tick > 0.02 { g.fit.tick = 0.0; g.round.cue(SFX_TICK,v(0.0,RAIL_Y,RAIL_Z),me,0.35) }
+        if std.f32.abs(to.y) > 0.012 || std.f32.abs(to.z) > 0.012 { g.fit.moved = true }
+        g.fit.height = height
+        g.fit.forward = forward
+        g.settle()
+        g.consumed[i] = true
+        return true
+    }
+    if !x.bare || g.round.hands[i].cargo != NONE || g.fit.held != NONE { return false }
+    let p = g.bench.local(x.pinch).sub(v(0.0,RAIL_Y,RAIL_Z))
+    if std.f32.abs(p.x) > 0.24 || std.f32.hypot(p.y,p.z) > 0.065 { return false }
+    g.rail_near = true
+    if (a.grab.down || a.select.down) && !g.consumed[i] {
+        g.fit.held = me
+        g.fit.grab = knuckle
+        g.fit.from = v(0.0,g.fit.height,g.fit.forward)
+        g.consumed[i] = true
+        g.round.cue(SFX_PAN,v(0.0,RAIL_Y,RAIL_Z),me,0.4)
+    }
+    true
+}
+
+/// Arms straight out, held still for a moment. Whatever that covers becomes enough
+/// to reach the far switches, for long arms, short ones and stiff shoulders alike.
+fn Game.measure(mut g: Game, f: bxr.input.Frame, actors: [bxr.interact.Actor;2]) {
+    if g.controls[46] > 0.0 && !g.fit.measuring { g.fit.measuring = true; g.fit.measured = false; g.fit.clock = 0.0; g.fit.steady = 0.0; g.fit.span = 0.0 }
+    if !g.fit.measuring || g.round.paused { return }
+    g.fit.clock += f.dt
+    // The arm that just pushed the button is still out. That one doesn't count.
+    if g.fit.clock < 1.0 { return }
+    let turn = ry(bxr.input.heading(f.head))
+    let far: f32 = 0.0
+    for i in 0..2u64 {
+        let a = actors[i]
+        if !a.active { continue }
+        let shoulder = f.head.pos.add(turn.mul_vec3(v(0.18*bxr.input.side(i),-0.22,0.02)))
+        let to = a.pinch.sub(shoulder)
+        // The pinch of a bare hand is a palm further out than a controller's grip.
+        let d = to.length()-(if f.has_joints(i) { 0.085 } else { 0.0 })
+        // Out in front, not hanging down.
+        if turn.conjugate().mul_vec3(to).z < -0.55*d { far = std.f32.max(far,d) }
+    }
+    // Nobody is left stuck here because their arms don't go that far.
+    let enough = std.f32.max(0.22,0.44-0.04*std.f32.max(0.0,g.fit.clock-4.0))
+    if far < enough { g.fit.steady = std.f32.max(0.0,g.fit.steady-f.dt*2.0); g.fit.span = 0.0; return }
+    if std.f32.abs(far-g.fit.span) > 0.030 { g.fit.span = far; g.fit.steady = 0.0; return }
+    g.fit.span = std.f32.max(g.fit.span,far)
+    g.fit.steady += f.dt
+    if g.fit.steady < 0.75 { return }
+    g.fit.reach = std.f32.clamp(ARM/g.fit.span,1.0,1.7)
+    g.fit.measuring = false
+    g.fit.measured = true
+    g.round.cue(SFX_CLEAR,v(0.0,0.3,-0.2),NONE,0.7)
+}
+
+/// Somewhere to walk to, and the way back.
+const FAR_MARK: math.Vec3 = math.Vec3 { x:1.52, y:0.0, z:-0.92 }
+
+fn floor_box(x: f32, z: f32, hx: f32, hz: f32) -> math.Aabb { math.Aabb { min:v(x-hx,0.0,z-hz), max:v(x+hx,1.2,z+hz) } }
+
+/// The feet stop at the table, the carts and the cabinets. A real step in a real
+/// room is never pushed back.
+fn Game.obstacles(mut g: Game) {
+    let c = g.bench.center
+    let co = std.f32.abs(cosine(g.controls[7]))
+    let si = std.f32.abs(sine(g.controls[7]))
+    let zoom = g.bench.zoom
+    g.locomotion.teleport.walls = [
+        floor_box(c.x,c.z-0.27*zoom*co,zoom*(0.42*co+0.43*si),zoom*(0.43*co+0.42*si)),
+        floor_box(c.x,c.z-0.04*zoom*co,zoom*(0.72*co+0.18*si),zoom*(0.18*co+0.72*si)),
+        floor_box(-0.884,-0.90,0.16,0.16),
+        floor_box(0.884,-0.90,0.16,0.16),
+        floor_box(-1.76,-2.15,0.62,0.35),
+        floor_box(1.76,-2.15,0.62,0.35)
+    ]
+}
+
+/// Standing or sitting where the work is, roughly facing it.
+fn Game.posted(g: Game) -> bool {
+    std.f32.hypot(g.eye.x-g.bench.center.x,g.eye.z-(g.bench.center.z+0.455)) < 0.62 && std.f32.abs(bxr.input.wrap_angle(bxr.input.heading_of(g.gaze))) < 1.1
+}
+
+fn Game.floor_marks(mut g: Game, mut w: bxr.World) {
+    let walk = g.lesson.id == L_WALK && g.lesson.cheer <= 0.0 && !g.round.paused
+    let home = v(g.bench.center.x,0.012,g.bench.center.z+0.455)
+    let away = std.f32.hypot(g.eye.x-home.x,g.eye.z-home.z) > 0.75
+    let on = g.xr && (walk || away)
+    visible(mut w,g.mark,on)
+    if !on { return }
+    let at = if walk && !g.lesson.opened { FAR_MARK.add(v(0.0,0.012,0.0)) } else { home }
+    let beat = if g.round.opt.reduced { 0.0 } else { 0.02*sine(g.round.clock*3.0+g.lesson.clock*3.0) }
+    pose(mut w,g.mark,at,math.Quat.IDENTITY,v(0.24+beat,0.6,0.24+beat))
+    color(mut w,g.mark,if walk { AMBER } else { TEAL })
+}

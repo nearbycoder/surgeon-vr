@@ -29,7 +29,9 @@ export class Simulation {
     this.config.set([o.id,o.mode,o.seed&0xffffff,o.shift,s.difficulty,s.gore,s.quality,s.precision,
       o.room,o.uniform,Number(o.demo),o.body,Number(s.auto),Number(s.left),Number(s.reduced),99])
     for(let i=0;i<24;i++) this.config[16+i]=o.gear[i]??0
-    x.e.ve_start(x.h,this.base,40)
+    this.config[40]=o.unit??0
+    this.config[41]=Number(!!o.lesson)
+    x.e.ve_start(x.h,this.base,42)
     this.refresh()
     this.configure(s)
     this.camera=new Camera()
@@ -41,23 +43,27 @@ export class Simulation {
     this.buffer=buffer
     this.x.refreshViews()
     this.config=new Float32Array(buffer,this.base,64)
-    this.state=new Float32Array(buffer,this.base+256,384)
+    this.state=new Float32Array(buffer,this.base+256,400)
   }
   configure(s) {
     Object.assign(this.settings,s)
     const a=this.commands, p=this.settings
     a[6]=p.height;a[7]=p.yaw;a[8]=p.reach;a[9]=p.zoom
     a[10]=p.offsetX;a[11]=p.offsetZ;a[12]=p.movement;a[13]=p.turn
-    a[15]=p.precision;a[16]=Number(p.auto);a[17]=Number(p.direct)
+    a[15]=p.precision;a[16]=Number(p.auto);a[17]=Number(p.pointing)
     a[18]=p.gore;a[19]=Number(p.reduced)
     a[36]=Number(p.guide);a[43]=Number(p.left)
   }
   read() {
-    this.x.e.ve_report(this.x.h,this.base+256,384)
+    this.x.e.ve_report(this.x.h,this.base+256,400)
     this.refresh()
   }
   get(key){return this.state[STAT[key]]}
   tool(hand,id){this.commands[1+hand]=id+1}
+  charts(n){this.commands[44]=n}
+  // Close the player's eyes for them, before the room changes.
+  dark(on=true){this.commands[45]=Number(on)}
+  measure(){this.commands[46]=1}
   station(id){this.commands[3]=id}
   sandbox(id,item=0){this.commands[4]=id;this.commands[5]=item}
   pause(on=true){this.commands[0]=Number(on)}
@@ -74,7 +80,7 @@ export class Simulation {
     this.config.set(this.commands)
     x.e.ve_control(x.h,this.base,64)
     this.commands.fill(0,1,6)
-    this.commands[14]=0
+    this.commands[14]=0;this.commands[46]=0
     x.input[abi.IN_TIME]=seconds
     x.input[abi.IN_DT]=dt
     x.frame()

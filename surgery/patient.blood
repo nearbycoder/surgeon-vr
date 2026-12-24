@@ -1,15 +1,21 @@
 namespace surgery
 
-fn gurney(r: Round) -> bxr.geo.Mesh {
+/// Seen from the stool, the table ends where the player's lap begins. The mouse
+/// looks down on all of it.
+fn gurney(r: Round, short: bool) -> bxr.geo.Mesh {
     let m = model(12)
+    let end: f32 = if short { 0.322 } else { 0.937 }
     let color: u32 = if r.chart.room == 3 { 0x465e51 } else if r.chart.room >= 4 { 0x244059 } else { 0x17696d }
-    m.box(v(0.0,-0.166,0.057),v(0.602,0.071,1.76),SILVER,METAL,0.027)
-    m.box(v(0.0,-0.119,0.058),v(0.563,0.072,1.72),0x142e33,ENAMEL,0.029)
-    m.box(v(0.0,-0.081,0.0),v(0.545,0.068,1.54),color,CLOTH,0.03)
+    m.box(v(0.0,-0.166,(end-0.823)*0.5),v(0.602,0.071,end+0.823),SILVER,METAL,0.027)
+    m.box(v(0.0,-0.119,(end-0.822)*0.5),v(0.563,0.072,end+0.782),0x142e33,ENAMEL,0.029)
+    let sheet = if short { end-0.008 } else { 0.77 }
+    m.box(v(0.0,-0.081,(sheet-0.77)*0.5),v(0.545,0.068,sheet+0.77),color,CLOTH,0.03)
+    // Whatever shows through a closing wound should look like the inside of somebody.
+    m.box(v(0.0,-0.045,0.0),v(0.386,0.006,0.392),if r.chart.species == BODY_ROBOT || r.chart.zone == ZONE_CORE { 0x15191c } else { 0x3a0610 },FIBER,0.003)
     m.box(v(0.0,-0.043,-0.48),v(0.436,0.097,0.35),0x8cbcb4,CLOTH,0.046)
     for s in [-1.0f32,1.0] {
-        m.rod(v(0.296*s,-0.106,-0.735),v(0.296*s,-0.106,0.84),0.014,SILVER,METAL)
-        for i in 0..5u64 {
+        m.rod(v(0.296*s,-0.106,-0.735),v(0.296*s,-0.106,if short { 0.30 } else { 0.84 }),0.014,SILVER,METAL)
+        for i in 0..(if short { 4u64 } else { 5u64 }) {
             m.rod(v(0.29*s,-0.164,-0.68+i.to_f32()*0.324),v(0.29*s,-0.101,-0.68+i.to_f32()*0.324),0.0125,NIGHT,MATTE)
         }
         // Deep side pans with a coloured lip and raised rails.
@@ -33,19 +39,35 @@ fn gurney(r: Round) -> bxr.geo.Mesh {
         m.box(v(0.215*s,-0.036,0.0),v(0.074,0.091,0.51),color,CLOTH,0.029)
         m.box(v(0.205*s,0.007,0.0),v(0.022,0.012,0.41),0x438889,CLOTH,0.004)
         m.box(v(0.0,0.019,s*0.197),v(0.408,0.021,0.018),0x388583,CLOTH,0.007)
+        if short {
+            // Brackets that carry the rail.
+            m.box(v(0.226*s,-0.092,0.327),v(0.044,0.060,0.030),NIGHT,ENAMEL,0.010)
+            m.rod(v(0.226*s,-0.082,0.329),v(0.226*s,RAIL_Y,RAIL_Z),0.012,SILVER,METAL)
+            m.ball(v(0.226*s,RAIL_Y,RAIL_Z),math.Vec3.splat(0.018),SILVER,METAL)
+            continue
+        }
         m.ball(v(0.108*s,-0.015,0.621),v(0.112,0.103,0.402),color,CLOTH,rx(0.039),18)
         for i in 0..8u64 {
             let z = 0.407 + i.to_f32()*0.071
             m.arc(v(0.018*s,0.026,z),v(0.12*s,0.133,z+0.03),v(0.207*s,0.011,z-0.033),0.007,color,CLOTH,7)
         }
     }
-    m.consoles()
     // Folded sterile cloth tucks under the breathing mask and over the knees.
     m.box(v(0.0,0.004,-0.258),v(0.285,0.101,0.116),color,CLOTH,0.038,rx(0.24))
     m.arc(v(-0.163,0.012,-0.259),v(0.041,0.099,-0.291),v(0.17,0.009,-0.246),0.012,0x267980,CLOTH)
-    m.box(v(0.0,0.004,0.292),v(0.447,0.135,0.185),color,CLOTH,0.038,rx(-0.179))
+    let knees: f32 = if short { 0.255 } else { 0.292 }
+    m.box(v(0.0,0.004,knees),v(0.447,0.135,if short { 0.128 } else { 0.185 }),color,CLOTH,0.038,rx(-0.179))
     m.arc(v(-0.19,0.04,0.241),v(-0.052,0.089,0.214),v(0.194,0.052,0.264),0.009,0x236d72,CLOTH,9)
     // Mattress seams and straps keep the field separate from the instrument trays.
+    if short {
+        // The sheet falls over the edge, in folds.
+        for i in 0..9u64 {
+            let x = (i.to_f32()-4.0)*0.046
+            m.ball(v(x,-0.125,0.315),v(0.028,0.070,0.011),color,CLOTH)
+        }
+        m.rod(v(-0.226,RAIL_Y,RAIL_Z),v(0.226,RAIL_Y,RAIL_Z),0.0125,SILVER,METAL)
+        return move m.mesh
+    }
     for z in [0.321f32,0.692] {
         m.box(v(0.0,0.094,z),v(0.464,0.020,0.058),NIGHT,MATTE,0.009)
         m.box(v(0.0,0.111,z),v(0.077,0.014,0.058),SILVER,METAL,0.003)

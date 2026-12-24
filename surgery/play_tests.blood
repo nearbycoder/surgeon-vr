@@ -232,3 +232,34 @@ test "a stock refresh cancels a held donor and resets the active layer" {
     r.sandbox_command(2,0)
     assert r.fluid.wet == 0 && r.fluid.active == 0 && r.reservoir == 0.0
 }
+
+test "the table and the reach follow whoever moved them last" {
+    let t = Fit {}
+    t.hear(0.10,0.0,1.0)
+    assert t.height == 0.10
+    t.height = 0.21
+    t.reach = 1.3
+    t.hear(0.10,0.0,1.0)
+    assert t.height == 0.21 && t.reach == 1.3
+    t.hear(-0.05,0.0,1.0)
+    assert t.height == -0.05 && t.reach == 1.3
+}
+
+test "bedside switches move with the desk and only answer above it" {
+    let desk = v(0.0,0.066,0.145)
+    for id in 1..=6u32 {
+        let at = switch_at(id).add(desk)
+        assert switch_pick(at,desk) == id
+        assert switch_pick(at.sub(v(0.0,0.20,0.0)),desk) == 0
+    }
+}
+
+test "the scrub nurse only hands over what a lesson is about" {
+    for id in 1..=L_STITCH {
+        let l = Lesson { id }
+        let tool = id == L_SCALPEL || id == L_CUT || id == L_SUCTION || id == L_CLEAN || id == L_HOOK || id == L_STITCH
+        assert l.issues() == tool
+    }
+    assert Lesson {}.issues()
+    assert rehearsal().count == 5 && rehearsal().covered
+}

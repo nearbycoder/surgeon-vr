@@ -26,6 +26,9 @@ pub fn Round.sandbox_command(mut r: Round, action: u32, item: u32) {
     }
 }
 
+/// Bare fingers take what they close on. A fist passing over the tray takes nothing.
+fn Hand.closing(h: Hand) -> bool { h.time < 0.16 }
+
 pub fn Round.explore(mut r: Round, h: u32, dt: f32, down: bool, up: bool) {
     let i = h.to_u64()
     let hand = r.hands[i]
@@ -38,15 +41,16 @@ pub fn Round.explore(mut r: Round, h: u32, dt: f32, down: bool, up: bool) {
     }
     if up || tool == OP_DRAIN { return }
     let inside = std.f32.abs(p.x) < 0.208 && std.f32.abs(p.z) < 0.213 && std.f32.abs(p.y) < 0.161
-    if !sandbox && down { r.tell(5) }
+    if !sandbox && down && tool != BARE { r.tell(5) }
     if sandbox && inside { r.location = p }
     let j = r.pick(p)
-    if (tool == OP_LIFT || tool == OP_IMPLANT || tool == OP_PLUNGE) && j != NONE {
+    if tool == BARE && !hand.closing() { return }
+    if (tool == OP_LIFT || tool == OP_IMPLANT || tool == OP_PLUNGE || tool == BARE) && j != NONE {
         if !sandbox && (j == DONOR_SLOT.to_u32() || j == r.target.slot) { return }
         if r.skin.spread > 0.42 || j >= 9 { r.take(h,j,false) }
         return
     }
-    if !inside { return }
+    if !inside || tool == BARE { return }
     if (tool == OP_TRACE || tool == OP_SAW || tool == OP_SNIP) && r.skin.spread < 0.7 {
         let length = r.skin.slice(if down { p } else { hand.previous },p,0.022)
         if length > 0.0 {
@@ -148,8 +152,8 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     }
     hand.time = if p.held { hand.time + dt } else if up { hand.time } else { 0.0 }
     if !p.held { hand.waiting = false }
-    let tool = instrument(hand.tool)
-    let rate = (38.0 + r.opt.perk(2)*5.0 + (if p.steady { 9.0 } else { 0.0 })) / (1.0 + tool.kg * 2.8)
+    let kg: f32 = if hand.tool == BARE { 0.0 } else { instrument(hand.tool).kg }
+    let rate = (38.0 + r.opt.perk(2)*5.0 + (if p.steady { 9.0 } else { 0.0 })) / (1.0 + kg * 2.8)
     if !x.active || down || hand.grace <= 0.0 {
         hand.tip = p.pos
         hand.vel = math.Vec3.ZERO
@@ -174,7 +178,7 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     }
     if blocked || (!x.held && !up) { return }
     if down || p.held { r.started = true }
-    if down && hand.delay <= 0.0 && hand.tool != OP_PULSE && hand.tool != OP_DRAIN {
+    if down && hand.delay <= 0.0 && hand.tool != OP_PULSE && hand.tool != OP_DRAIN && hand.tool != BARE {
         r.cue(hand.tool,hand.tip,h,0.67)
         r.hands[i].delay = 0.17
     }
@@ -185,6 +189,47 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     if up && hand.cargo != NONE { r.drop(h); return }
     if r.opt.mode != SANDBOX && r.guided(h,dt,down,up) { return }
     r.explore(h,dt,down,up)
+}
+
+/// Fingertips push whatever they reach. Nothing has to be selected or squeezed.
+pub fn Round.palpate(mut r: Round, h: u32, tips: [math.Vec3;3], dt: f32) {
+    let i = h.to_u64()
+    if r.paused || r.skin.spread*(1.0-r.skin.closure) < 0.35 { r.feeling[i] = NONE; return }
+    let found = NONE
+    for p in tips {
+        for j in 0..r.parts.len() {
+            let part = r.parts[j]
+            if !part.live() || part.status == anatomy.GRIPPED { continue }
+            let d = part.pos.sub(p)
+            let depth = part.radius*0.94-d.length()
+            if depth <= 0.0 { continue }
+            found = j.to_u32()
+            let push = if d.length_sq() > 0.000001 { d.normalize_or_zero() } else { v(0.0,-1.0,0.0) }
+            let drive = std.f32.min(depth,0.03)
+            r.parts[j].vel = anatomy.bounded(r.parts[j].vel.add(push.scale(drive*dt*2600.0/(1.0+part.mass*4.0))),1.7)
+            if part.softness > 0.0 {
+                let local = part.rot.conjugate()
+                r.parts[j].cage.poke(local.mul_vec3(push).scale(-1.0),local.mul_vec3(push).scale(drive*dt*2100.0*part.softness))
+            }
+        }
+    }
+    if found != NONE && r.feeling[i] == NONE && r.hands[i].delay <= 0.0 {
+        r.touches += 1
+        r.hands[i].delay = 0.22
+        r.cue(SFX_SPLAT,tips[1],h,0.30)
+        r.fluid.burst(tips[1],v(0.0,0.16,0.0),3,0.55)
+        r.stain(h,0.10)
+    }
+    r.feeling[i] = found
+}
+
+/// A finger on a beating heart feels it.
+fn Round.throb(mut r: Round) {
+    for i in 0..2u64 {
+        let j = if r.hands[i].cargo != NONE { r.hands[i].cargo } else { r.feeling[i] }
+        if r.hands[i].tool != BARE || j == NONE || kind(r.parts[j.to_u64()].kind).form != FORM_HEART { continue }
+        r.cue(SFX_HEART,r.hands[i].tip,i.to_u32(),0.55)
+    }
 }
 
 /// Fixed substeps keep springs and fluid impulses stable under variable refresh.
@@ -225,7 +270,8 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         if r.stage_id == first && r.monitor.result == RUNNING { r.input(1,points[1],dt) }
         let previous = r.monitor.events
         // The first career chart waits for the first touch. Timed modes never do.
-        if r.started || r.opt.mode != CAREER || r.opt.id != 0 {
+        if r.opt.lesson { r.monitor.rest(dt) }
+        else if r.started || r.opt.mode != CAREER || r.opt.id != 0 {
             r.monitor.step(dt,r.opt,r.skin.spread*(1.0-r.skin.closure),mut r.dice)
         }
         if r.monitor.events != previous {
@@ -235,6 +281,7 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         if r.monitor.beat && r.monitor.result == RUNNING {
             r.cue(SFX_BEEP,v(0.38,0.34,-0.39),NONE,0.40)
             r.cue(SFX_HEART,r.location,NONE,0.32)
+            r.throb()
             if r.monitor.leak > 0.51 && r.skin.closure < 0.75 {
                 let wound = r.location.add(v(0.019*r.fluid.dice.signed(),0.050,0.021*r.fluid.dice.signed()))
                 r.fluid.spurt(wound,std.f32.min(1.23,r.monitor.leak*0.47+0.42),0.36)

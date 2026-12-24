@@ -8,6 +8,9 @@ fn switch_at(id: u32) -> math.Vec3 {
     v(x+0.079*((n%3).to_f32()-1.0),0.048,-0.331)
 }
 
+/// In a headset the bedside switches slide forward and up, to where a seated arm ends.
+fn Bench.button_at(b: Bench, id: u32) -> math.Vec3 { switch_at(id).add(b.desk) }
+
 fn switch_color(id: u32) -> u32 {
     match id {
         1 => 0x37cde7
@@ -19,13 +22,15 @@ fn switch_color(id: u32) -> u32 {
     }
 }
 
-fn switch_pick(p: math.Vec3) -> u32 {
+fn switch_pick(at: math.Vec3, desk: math.Vec3 = math.Vec3.ZERO) -> u32 {
+    let p = at.sub(desk)
     if p.z < -0.388 || p.z > -0.287 || std.f32.abs(p.y-0.048) > 0.054 { return 0 }
     for id in 1..=6u32 { if std.f32.abs(p.x-switch_at(id).x) <= 0.036 { return id } }
     0
 }
 
-fn Model.consoles(mut m: Model) {
+fn consoles() -> bxr.geo.Mesh {
+    let m = model(12)
     for s in [-1.0f32,1.0] {
         let x = s*0.374
         m.rod(v(0.28*s,-0.127,-0.368),v(x,-0.127,-0.368),0.015,SILVER,METAL)
@@ -47,6 +52,7 @@ fn Model.consoles(mut m: Model) {
         m.hoop(p.sub(v(0.0,0.010,0.0)),0.027,0.004,NIGHT,GRIP,math.Quat.IDENTITY,18)
         m.hoop(p.sub(v(0.0,0.011,0.0)),0.034,0.001,switch_color(id),LED,math.Quat.IDENTITY,16)
     }
+    move m.mesh
 }
 
 fn Round.station_pin(mut r: Round, i: u64, id: u32) {
@@ -62,20 +68,27 @@ fn Round.station_pin(mut r: Round, i: u64, id: u32) {
     }
 }
 
-fn Game.console(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, p: math.Vec3) -> bool {
-    let finger = g.bench.local(a.tip)
-    let touch = switch_pick(finger)
-    let direct = touch != 0 && finger.y <= 0.060
-    if touch == 0 { g.poke[i] = false }
-    if g.round.hands[i].cargo != NONE || g.round.hands[i].pointer.held { return false }
-    let button = if direct { touch } else { switch_pick(p) }
+/// A fingertip works a switch by going through it. Pointing from outside the
+/// patient still works, for anyone whose arms stop short.
+fn Game.console(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, x: Reach, ray: math.Vec3) -> bool {
+    let local = g.bench.local(x.finger)
+    let near = switch_pick(local,g.bench.desk)
+    let top = 0.048+g.bench.desk.y
+    // A push has to arrive from above. A hand under the table isn't pressing anything.
+    if near == 0 { g.poke[i] = true } else if local.y > top+0.018 { g.poke[i] = false }
+    // A pointing finger is a squeezed grip, so a closed empty hand still counts.
+    if g.round.hands[i].cargo != NONE || (g.round.hands[i].pointer.held && !x.bare) { return false }
+    let button = if near != 0 { near } else { switch_pick(ray,g.bench.desk) }
     if button == 0 { return false }
-    g.highlight(mut w,i,a,g.bench.world(switch_at(button).add(v(0.0,0.01,0.0))))
-    if (direct && !g.poke[i]) || a.select.down || a.grab.down {
+    let pushed = near != 0 && local.y <= top+0.012 && local.y > top-0.05 && !g.poke[i]
+    let clicked = (a.select.down || a.grab.down) && !g.consumed[i]
+    if near == 0 { g.highlight(mut w,i,a,g.bench.world(g.bench.button_at(button).add(v(0.0,0.01,0.0)))) }
+    if pushed || clicked {
         if button == 5 { g.recall() }
         g.round.station_pin(i,button)
-        g.consumed[i] = true
+        if button == 4 { g.lesson.pushed = true }
         g.poke[i] = true
+        if a.select.held || a.grab.held { g.consumed[i] = true }
     }
     true
 }

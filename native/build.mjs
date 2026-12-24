@@ -28,7 +28,7 @@ function record(module,id,mode){
   const fd=openSync(file,'w')
   const s=new Simulation(module,{id,mode,seed:1143+id,settings:{gore:1.4,quality:1}})
   try{
-    writeSync(fd,s.config.slice(0,40))
+    writeSync(fd,s.config.slice(0,42))
     const tick=s.frame.bind(s)
     s.frame=(t,dt)=>{
       const buf=s.x.input
@@ -36,7 +36,7 @@ function record(module,id,mode){
       writeSync(fd,s.commands)
       writeSync(fd,buf)
       tick(t,dt)
-      writeSync(fd,s.state)
+      writeSync(fd,s.state.subarray(0,384))
     }
     if(mode===2){
       s.tool(1,4)

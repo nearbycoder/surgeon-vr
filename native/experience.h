@@ -22,7 +22,7 @@ void bxr_copy_mesh(uint64_t,uint32_t,float *,size_t,uint32_t *,size_t);
 void bxr_copy_materials(uint64_t,float *,size_t);
 void bxr_free(uint64_t);
 
-#define VE_START 40
+#define VE_START 42
 #define VE_CONTROL 64
 #define VE_REPORT 384
 void ve_start(uint64_t, const float *,size_t);
