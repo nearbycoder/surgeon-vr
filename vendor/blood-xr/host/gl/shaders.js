@@ -225,7 +225,9 @@ vec3 sky(float y, float rough) {
 }
 vec3 encode(vec3 c) {
   // The cap keeps a very bright 16-bit colour from becoming infinity over infinity.
-  c = min(c * e_sun.w, 30000.0);
+  c = min(c * e_sun.w, 3000.0);
+  // Vital Error: a little more contrast than a plain shoulder gives. Middle greys stay put.
+  c = 1.32 * pow(max(c, vec3(0.0)), vec3(1.26));
   c /= 1.0 + c;
   return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThan(c, vec3(0.0031308))));
 }`;
@@ -692,7 +694,7 @@ void main() {
   c += m_emissive.rgb;
 #if SHADE == UNLIT && defined(TEXTURED)
   // Undoes ahead what encode does, so that a picture of a screen keeps its own colours.
-  c = mix(c, c / (max(1.0 - c, 0.015) * e_sun.w), m_params.x);
+  c = mix(c, pow(c / (max(1.0 - c, 0.015) * 1.32), vec3(0.79365)) / e_sun.w, m_params.x);
 #endif
 #endif
 #endif

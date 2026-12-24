@@ -5,7 +5,7 @@ namespace surgery
 fn gurney(r: Round, short: bool) -> bxr.geo.Mesh {
     let m = model(12)
     let end: f32 = if short { 0.322 } else { 0.937 }
-    let color: u32 = if r.chart.room == 3 { 0x465e51 } else if r.chart.room >= 4 { 0x244059 } else { 0x17696d }
+    let color: u32 = if r.chart.room == 3 { 0x44564c } else if r.chart.room >= 4 { 0x263c52 } else { 0x1f5558 }
     m.box(v(0.0,-0.166,(end-0.823)*0.5),v(0.602,0.071,end+0.823),SILVER,METAL,0.027)
     m.box(v(0.0,-0.119,(end-0.822)*0.5),v(0.563,0.072,end+0.782),0x142e33,ENAMEL,0.029)
     let sheet = if short { end-0.008 } else { 0.77 }
@@ -34,11 +34,6 @@ fn gurney(r: Round, short: bool) -> bxr.geo.Mesh {
         for i in 0..8u64 {
             m.box(v(x,-0.054,0.088+i.to_f32()*0.018),v(0.143,0.006,0.006),0x748994,METAL,0.002)
         }
-        // Cloth at the two shoulders and around the lower body.
-        m.box(v(0.0,-0.024,s*0.251),v(0.425,0.091,0.138),color,CLOTH,0.024)
-        m.box(v(0.215*s,-0.036,0.0),v(0.074,0.091,0.51),color,CLOTH,0.029)
-        m.box(v(0.205*s,0.007,0.0),v(0.022,0.012,0.41),0x438889,CLOTH,0.004)
-        m.box(v(0.0,0.019,s*0.197),v(0.408,0.021,0.018),0x388583,CLOTH,0.007)
         if short {
             // Brackets that carry the rail.
             m.box(v(0.226*s,-0.092,0.327),v(0.044,0.060,0.030),NIGHT,ENAMEL,0.010)
@@ -46,25 +41,25 @@ fn gurney(r: Round, short: bool) -> bxr.geo.Mesh {
             m.ball(v(0.226*s,RAIL_Y,RAIL_Z),math.Vec3.splat(0.018),SILVER,METAL)
             continue
         }
-        m.ball(v(0.108*s,-0.015,0.621),v(0.112,0.103,0.402),color,CLOTH,rx(0.039),18)
-        for i in 0..8u64 {
-            let z = 0.407 + i.to_f32()*0.071
-            m.arc(v(0.018*s,0.026,z),v(0.12*s,0.133,z+0.03),v(0.207*s,0.011,z-0.033),0.007,color,CLOTH,7)
-        }
     }
-    // Folded sterile cloth tucks under the breathing mask and over the knees.
-    m.box(v(0.0,0.004,-0.258),v(0.285,0.101,0.116),color,CLOTH,0.038,rx(0.24))
-    m.arc(v(-0.163,0.012,-0.259),v(0.041,0.099,-0.291),v(0.17,0.009,-0.246),0.012,0x267980,CLOTH)
-    let knees: f32 = if short { 0.255 } else { 0.292 }
-    m.box(v(0.0,0.004,knees),v(0.447,0.135,if short { 0.128 } else { 0.185 }),color,CLOTH,0.038,rx(-0.179))
-    m.arc(v(-0.19,0.04,0.241),v(-0.052,0.089,0.214),v(0.194,0.052,0.264),0.009,0x236d72,CLOTH,9)
+    // One sterile sheet over all of it, with a window in the middle.
+    m.sheet(if short { 22 } else { 18 },120,color,CLOTH,95.0,{ u, s => draped(u,s,short) })
+    if !short {
+        m.sheet(26,44,color,CLOTH,95.0,{ u, s =>
+            let x = (0.5-s)*0.53
+            let z = 0.318+u*0.465
+            v(x,lie_of(x,z),z)
+        })
+    }
+    // The hem of the window is rolled and stitched.
+    m.sheet(6,120,if r.chart.room == 3 { 0x6d8a77 } else { 0x4a8584 },CLOTH,60.0,{ u, s =>
+        let p = draped(0.0,s,short)
+        let a = u*4.0-0.4
+        let away = flat(p).normalize_or_zero()
+        p.add(away.scale(0.0040-0.0058*cosine(a))).add(v(0.0,0.0052*sine(a)-0.0004,0.0))
+    })
     // Mattress seams and straps keep the field separate from the instrument trays.
     if short {
-        // The sheet falls over the edge, in folds.
-        for i in 0..9u64 {
-            let x = (i.to_f32()-4.0)*0.046
-            m.ball(v(x,-0.125,0.315),v(0.028,0.070,0.011),color,CLOTH)
-        }
         m.rod(v(-0.226,RAIL_Y,RAIL_Z),v(0.226,RAIL_Y,RAIL_Z),0.0125,SILVER,METAL)
         return move m.mesh
     }
@@ -74,6 +69,58 @@ fn gurney(r: Round, short: bool) -> bxr.geo.Mesh {
         m.box(v(0.0,0.120,z),v(0.042,0.008,0.036),BLACK)
     }
     move m.mesh
+}
+
+/// How high the sheet lies over somebody's chest and legs, before it creases.
+fn lie_of(x: f32, z: f32) -> f32 {
+    let side = std.f32.abs(x)
+    let legs = ease(z,0.196,0.262)*(1.0-0.32*ease(z,0.50,0.80))
+    let chest = ease(-z,0.196,0.262)*(1.0-ease(-z,0.278,0.345))
+    let d = (side-0.103)/0.118
+    let thigh = 0.090*std.f32.sqrt(std.f32.max(1.0-d*d,0.0))-0.014
+    // Cloth bridges the gap between two knees, it doesn't follow it down.
+    if side < 0.103 { thigh = std.f32.max(thigh,0.066-0.010*ease(z,0.26,0.36)) }
+    let breast = 0.046*std.f32.sqrt(std.f32.max(1.0-(x/0.235)*(x/0.235),0.0))-0.004
+    let base = 0.0125-0.0004*side
+    let y = std.f32.max(base+(thigh-base)*legs,base+(breast-base)*chest)
+    // Creases run from the window to wherever the sheet is caught.
+    let pull = ease(z,0.21,0.30)
+    y += pull*(0.0075*pleat(x*21.0+z*11.0+0.8*sine(z*31.0))*(1.0-ease(side,0.15,0.22))+0.0055*pleat(z*33.0-side*17.0+1.1))
+    y += ease(-z,0.21,0.26)*0.0048*pleat(x*27.0+z*8.0)
+    y -= ease(side,0.226-0.038*legs,0.264-0.050*legs)*0.060
+    y+0.0022*sine(x*41.0+2.0*sine(z*23.0))*ease(side,0.0,0.05)
+}
+
+/// The sheet around the window. `u` goes from its hem out and over the edge of the table.
+fn draped(u: f32, s: f32, short: bool) -> math.Vec3 {
+    let a = TAU*s
+    let c = cosine(a)
+    let n = sine(a)
+    let bend = std.f32.pow(std.f32.pow(std.f32.abs(c),9.0)+std.f32.pow(std.f32.abs(n),9.0),-0.1111)
+    let inner = v(c*bend*0.1935,0.0,n*bend*(if n > 0.0 { 0.1835 } else { 0.1875 }))
+    let front: f32 = if short { 0.317 } else { 0.336 }
+    // Narrower past the hips, where the arms come out from under it.
+    let edge = 0.262-0.050*ease(n*bend,0.70,1.0)
+    let outer = v(std.f32.clamp(c*bend*edge,-edge,edge),0.0,if n > 0.0 { n*bend*front } else { n*bend*0.340 })
+    let fall: f32 = if short { 0.74 } else { 1.0 }
+    let t = sat(u/fall)
+    let p = inner.lerp(outer,t)
+    p.y = lie_of(p.x,p.z)
+    // The window's edge is taped down to the skin.
+    let skin = std.f32.max(0.0135,0.0135+(0.0405-1.20*inner.x*inner.x-0.0135)*0.86*ease(std.f32.abs(n*bend),0.90,1.0))
+    p.y = skin+(std.f32.max(p.y,skin*(1.0-ease(t,0.2,0.8)))-skin)*ease(t,0.0,0.30)
+    // Little gathers all the way round.
+    p.y += 0.0042*pleat(s*TAU*9.0+2.0*sine(a*3.0))*ease(t,0.05,0.35)*(1.0-ease(t,0.55,1.0))
+    if u > fall {
+        let k = (u-fall)/(1.0-fall)
+        if n > 0.0 && n*bend > 0.94 {
+            // Over the end, where it hangs in soft pipes.
+            let pipe = sine(p.x*62.0+1.4*sine(p.x*19.0))
+            p.z += 0.012*sine(sat(k*2.4)*HALF_PI)+0.0065*pipe*k
+            p.y = p.y*(1.0-ease(k,0.0,0.28))-0.178*k
+        } else { p.y -= 0.045*k }
+    }
+    p
 }
 
 fn bed(r: Round) -> bxr.geo.Mesh {
@@ -122,42 +169,114 @@ fn bed(r: Round) -> bxr.geo.Mesh {
     move m.mesh
 }
 
+/// Supine, looking up, crown towards -Z.
 fn patient_head(r: Round) -> bxr.geo.Mesh {
     let m = model(14)
     let id = r.chart.species
+    if id == BODY_ROBOT { robot_head(mut m); return move m.mesh }
     let alien = id == BODY_ALIEN
-    let robot = id == BODY_ROBOT
     let beast = id == BODY_BEAST
     let ghoul = id == BODY_ZOMBIE
     let ghost = id == BODY_WRAITH
-    let c = profile(id).skin
-    let finish = if robot { ENAMEL } else { DERMIS }
-    // Supine, looking up, crown towards -Z.
-    let width = if beast { 0.133 } else if alien { 0.115 } else { 0.099 }
-    m.ball(v(0.0,-0.018,0.097),v(0.065,0.06,0.095),c,finish,rx(0.18))
-    if robot {
-        m.box(math.Vec3.ZERO,v(0.241,0.175,0.242),c,finish,0.045)
-        m.box(v(0.0,0.086,-0.021),v(0.205,0.035,0.093),NIGHT,ENAMEL,0.012)
-        for i in 0..9u64 { m.box(v(i.to_f32()*0.016-0.064,0.089,0.062),v(0.008,0.012,0.046),BLACK,MATTE) }
-    } else {
-        m.ball(v(0.0,0.008,-0.019),v(width,0.107,if alien { 0.151 } else { 0.118 }),c,finish,math.Quat.IDENTITY,24)
-        m.ball(v(0.0,0.026,0.047),v(width*0.81,0.079,0.087),c,finish,rx(-0.19),22)
-        m.ball(v(0.0,0.101,0.011),v(0.024,0.029,0.043),c,finish,rx(-0.41))
-    }
+    let man = id == BODY_HUMANOID
+    let skin = profile(id).skin
+    let w = head_width(id)
+    let c = clay(skin,0.018)
+    // Skull, face, neck.
+    c.oval(v(0.0,0.008,if alien { -0.045 } else { -0.019 }),v(w,0.107,if alien { 0.142 } else { 0.118 }))
+    c.oval(v(0.0,0.022,0.047),v(w*(if alien { 0.60 } else if ghost { 0.68 } else { 0.80 }),0.076,if alien { 0.076 } else { 0.087 }))
+    c.limb(v(0.0,-0.004,0.075),v(0.0,-0.062,0.205),0.053,0.066)
+    c.oval(v(0.0,0.060,0.112),v(if beast { 0.044 } else { 0.028 },0.025,0.021),math.Quat.IDENTITY,0.014)
+    c.oval(v(0.0,0.076,0.071),v(if beast { 0.055 } else { 0.040 },0.0235,0.027),math.Quat.IDENTITY,0.012)
+    let round = eye_scale(id)
     for s in [-1.0f32,1.0] {
-        let x = s*width
-        m.ball(v(x,0.009,0.0),v(0.024,0.019,0.041),c,finish)
-        m.ball(v(x,0.024,-0.001),v(0.014,0.009,0.023),if robot { NIGHT } else { 0x854a47 },finish)
-        m.ball(v(x*0.52,0.084,0.026),v(width*0.37,0.021,0.036),c,finish)
-        if !robot {
-            // Bags under the eyes. It has been a long night for everyone.
-            m.ball(v(x*0.43,0.0935,0.006),v(0.027,0.010,0.011),if ghoul { 0x5d7350 } else if ghost { 0x8169a0 } else if alien { 0x4d7d96 } else { 0xa9745f },finish,ry(0.2*s))
-            if beast || id == BODY_HUMANOID {
-                let a = v(x*0.60,0.059,-0.079)
-                let b = a.add(v(s*0.032,0.057,-0.061))
-                m.taper(a,b,if beast { 0.037 } else { 0.021 },0.004,0x82563d,ENAMEL)
-                if beast { m.taper(b,b.add(v(s*0.02,0.068,0.022)),0.021,0.001,BONE,ENAMEL) }
-            }
+        let x = s*w*0.422*(if alien { 1.15 } else { 1.0 })
+        // Cheekbone, jowl and brow.
+        c.oval(v(s*w*0.60,0.071,0.024),v(0.029,if ghost || ghoul { 0.021 } else { 0.019 },0.021),math.Quat.IDENTITY,0.014)
+        if !alien && !ghost { c.oval(v(s*w*(if beast { 0.60 } else { 0.56 }),0.043,0.080),v(0.034,0.033,0.036),math.Quat.IDENTITY,0.016) }
+        c.limb(v(s*0.010,0.095,-0.052),v(s*w*0.76,0.066,-0.056),if beast { 0.016 } else { 0.0115 },0.009,0.012)
+        // A socket the eye sits in, and the bag it is resting on.
+        c.scoop(v(x,0.106,-0.024),v(0.0255,0.0200,0.0245).scale(round*1.17),0.007)
+        if !alien {
+            c.limb(v(x-s*0.022,0.0885,0.010),v(x+s*0.020,0.0830,0.008),0.0088,0.0070,0.006)
+            c.crease(v(x-s*0.021,0.0985,0.0200),v(x+s*0.022,0.0900,0.0170),0.0016,0.004)
+            c.dab(v(x,0.094,0.006),v(0.040,0.03,0.020),if ghoul { 0x3e5140 } else if ghost { 0x5c4080 } else { 0x8d5a5e },0.72)
+        }
+        // The line from the nose to the corner of the mouth, and crow's feet.
+        c.crease(v(s*0.021,0.107,0.034),v(s*0.045,0.083,0.086),0.0026,0.008)
+        if !alien {
+            for k in 0..3u64 { let z = -0.030+0.011*k.to_f32(); c.crease(v(s*w*0.80,0.063,z),v(s*w*0.93,0.044,z*1.7+0.010),0.0014,0.004) }
+        }
+        if ghoul || ghost {
+            c.scoop(v(s*w*0.56,0.082,0.062),v(0.019,0.015,0.028),0.016)
+            c.dab(v(s*w*0.56,0.070,0.062),v(0.030,0.04,0.040),if ghost { 0x574277 } else { 0x4a5a3c },0.75)
+        }
+        if !alien {
+            // An ear, folded like a real one.
+            let out = s*(w+0.004)
+            c.oval(v(out,0.010,0.004),v(0.013,0.026,if beast { 0.043 } else { 0.034 }),rz(-0.35*s),0.007)
+            c.scoop(v(out+s*0.008,0.022,0.000),v(0.0085,0.015,0.020),0.004,rz(-0.35*s))
+            c.oval(v(out-s*0.003,0.010,0.034),v(0.010,0.011,0.012),math.Quat.IDENTITY,0.006)
+            c.dab(v(out,0.022,0.0),v(0.024,0.03,0.036),if ghoul { 0x546a48 } else if ghost { 0x7258a0 } else { 0x9c4a42 },0.62)
+        }
+        if man { c.dab(v(s*0.052,0.080,0.044),v(0.036,0.04,0.034),0xc05a4c,0.42) }
+    }
+    if alien {
+        for s in [-1.0f32,1.0] { c.scoop(v(s*0.0065,0.099,0.030),v(0.0030,0.009,0.0060),0.004) }
+        for k in 0..4u64 {
+            let z = -0.075-0.022*k.to_f32()
+            c.limb(v(-0.052,0.074,z),v(0.0,0.108-0.006*k.to_f32(),z-0.008),0.0050,0.0085,0.010)
+            c.limb(v(0.0,0.108-0.006*k.to_f32(),z-0.008),v(0.052,0.074,z),0.0085,0.0050,0.010)
+        }
+        c.dab(v(0.0,0.10,-0.12),v(0.09,0.09,0.09),0x3f5fa8,0.65)
+        for k in 0..12u64 { let a = k.to_f32()*2.4; c.dab(v(0.075*cosine(a),0.076,-0.075+0.075*sine(a*1.3)),math.Vec3.splat(0.017),0x2f8d95,0.8) }
+    } else {
+        // A nose with a history.
+        let big: f32 = if beast { 1.30 } else if man { 1.12 } else { 0.84 }
+        c.limb(v(0.0,0.094,-0.036),v(0.0,0.109,0.014),0.0095*big,0.0135*big,0.010)
+        c.oval(v(0.0,0.1115,0.022),v(0.0185,0.0165,0.0175).scale(big),math.Quat.IDENTITY,0.008)
+        for s in [-1.0f32,1.0] {
+            c.oval(v(s*0.0150*big,0.1035,0.027),v(0.0105,0.0105,0.0115).scale(big),math.Quat.IDENTITY,0.006)
+            c.scoop(v(s*0.0085*big,0.1045,0.0400),v(0.0050,0.0060,0.0075).scale(big),0.003)
+        }
+        if man || beast { c.dab(v(0.0,0.116,0.024),v(0.032,0.03,0.030),if beast { 0x6d2a20 } else { 0xb8443c },0.75) }
+        if ghoul { c.scoop(v(0.008,0.120,0.026),v(0.014,0.011,0.013),0.003); c.dab(v(0.008,0.110,0.026),v(0.020,0.02,0.020),0x4e1016,1.0) }
+        // Worry lines.
+        for k in 0..3u64 {
+            let z = -0.064-0.0125*k.to_f32()
+            let y = 0.1015-0.0050*k.to_f32()
+            c.crease(v(-0.043,y-0.0095,z+0.004),v(-0.008,y+0.0025,z-0.002),0.0018,0.0045)
+            c.crease(v(-0.008,y+0.0025,z-0.002),v(0.043,y-0.0095,z+0.003),0.0018,0.0045)
+        }
+        for s in [-1.0f32,1.0] { c.crease(v(s*0.0055,0.103,-0.050),v(s*0.0045,0.106,-0.034),0.0018,0.004) }
+        c.crease(v(-0.017,0.0835,0.099),v(0.017,0.0835,0.099),0.0026,0.007)
+        if man { c.dab(v(0.0,0.060,0.094),v(0.080,0.07,0.046),0x7d6e68,0.62) }
+    }
+    if ghoul {
+        // Somebody else has already been in here.
+        c.scoop(v(0.040,0.098,-0.083),v(0.024,0.012,0.022),0.004)
+        c.dab(v(0.040,0.090,-0.083),v(0.030,0.03,0.028),0xd6c394,1.0)
+        c.dab(v(-0.052,0.070,0.060),v(0.034,0.03,0.034),0x5b1c22,0.85)
+        for k in 0..7u64 { let a = k.to_f32()*1.9; c.dab(v(0.07*sine(a),0.07,0.07*cosine(a*1.6)),math.Vec3.splat(0.026),if k%2 == 0 { 0x4c6340 } else { 0x9aa56f },0.6) }
+    }
+    if beast {
+        for s in [-1.0f32,1.0] { c.limb(v(s*0.030,0.098,-0.070),v(s*0.082,0.070,-0.080),0.011,0.007,0.012) }
+        c.dab(v(0.0,0.09,-0.09),v(0.12,0.10,0.07),0x6b2f1c,0.7)
+        c.dab(v(0.0,0.07,0.09),v(0.09,0.08,0.06),0xd19468,0.6)
+    }
+    if ghost { c.dab(v(0.0,0.10,-0.07),v(0.09,0.09,0.07),0xd6c3ec,0.7) }
+    m.clay(mut c,0.0062,DERMIS)
+    for s in [-1.0f32,1.0] {
+        let x = s*w
+        if beast || man {
+            // Horns that grew in while waiting to be seen.
+            let a = v(x*0.60,0.059,-0.079)
+            let b = a.add(v(s*0.032,0.057,-0.061))
+            let r: f32 = if beast { 0.034 } else { 0.019 }
+            m.ball(a.lerp(b,0.10),math.Vec3.splat(r*1.12),0x6f4632,DERMIS)
+            m.taper(a,b,r,if beast { r*0.52 } else { 0.004 },0x82563d,ENAMEL,14)
+            for k in 0..4u64 { let t = 0.22+0.17*k.to_f32(); m.hoop(a.lerp(b,t),r+((if beast { r*0.52 } else { 0.004 })-r)*t,0.0017,0x5d3b2a,ENAMEL,along(a,b),14) }
+            if beast { m.ball(b,math.Vec3.splat(r*0.53),0xb99a72,ENAMEL); m.taper(b,b.add(v(s*0.012,0.060,0.030)),r*0.52,0.001,BONE,ENAMEL,14) }
         }
         if ghost {
             for j in 0..6u64 {
@@ -166,20 +285,60 @@ fn patient_head(r: Round) -> bxr.geo.Mesh {
             }
         }
         if ghoul {
-            for j in 0..4u64 { m.box(v(x*0.57,0.087,-0.073+j.to_f32()*0.019),v(0.023,0.004,0.006),SILVER,METAL) }
+            for j in 0..5u64 { m.box(v(0.040+s*0.018,0.099,-0.103+j.to_f32()*0.010),v(0.013,0.0035,0.0030),SILVER,METAL) }
         }
-        if !robot {
-            if id == BODY_HUMANOID {
-                // A moustache with its own postcode.
-                m.ball(v(0.024*s,0.1125,0.050),v(0.027,0.010,0.012),0x49291f,MATTE,ry(-s*0.22))
-                m.taper(v(0.042*s,0.111,0.054),v(0.078*s,0.105,0.043),0.0085,0.0015,0x49291f,MATTE)
+        if man {
+            // A moustache with its own postcode, one lock at a time.
+            for k in 0..9u64 {
+                let f = k.to_f32()/8.0
+                let a = v(s*(0.004+0.010*f),0.1100+0.0025*sine(f*9.0),0.0445+0.0075*f)
+                let b = v(s*(0.040+0.012*(1.0-f)),0.1090,0.0500+0.013*f)
+                let d = v(s*(0.088-0.020*f),0.0980+0.010*(1.0-f),0.0360+0.022*f)
+                let shade: u32 = if k%3 == 0 { 0x5d3a29 } else if k%3 == 1 { 0x452719 } else { 0x74513b }
+                m.taper(a,b,0.0062,0.0056,shade,MATTE,7)
+                m.ball(b,math.Vec3.splat(0.0056),shade,MATTE,math.Quat.IDENTITY,7)
+                m.taper(b,d,0.0055,0.0007,shade,MATTE,7)
             }
-            if beast { m.taper(v(0.067*s,0.071,0.073),v(0.082*s,0.157,0.039),0.021,0.001,BONE,ENAMEL) }
+            // What is left on the sides, combed by the pillow.
+            for k in 0..15u64 {
+                let f = k.to_f32()/14.0
+                let a = v(s*(w*0.97-0.030*f*f),0.028-0.030*sine(f*5.0),-0.030-0.080*f)
+                let d = a.add(v(s*(0.030-0.012*f),0.014*sine(k.to_f32()*2.7)-0.006,-0.024-0.012*sine(k.to_f32()*1.7)))
+                m.taper(a,d,0.0115,0.0010,if k%2 == 0 { 0x6b5a50 } else { 0x4d3a30 },MATTE,6)
+            }
+        }
+        if beast {
+            m.taper(v(0.040*s,0.086,0.092),v(0.052*s,0.148,0.064),0.012,0.001,BONE,ENAMEL,12)
+            for k in 0..14u64 {
+                let f = k.to_f32()/13.0
+                let a = v(s*w*(0.90-0.12*f),0.010+0.02*sine(k.to_f32()*2.0),0.055+0.055*f)
+                m.taper(a,a.add(v(s*0.030,0.004,0.030+0.010*sine(k.to_f32()*3.1))),0.012,0.001,if k%2 == 0 { 0x5b2717 } else { 0x7c3c22 },MATTE,6)
+            }
         }
     }
-    if alien || robot {
-        m.drum(v(0.0,0.114,-0.058),0.028,0.022,if alien { 0x0c0618 } else { RED_INK },if robot { LED } else { ENAMEL })
-        m.hoop(v(0.0,0.13,-0.058),0.029,0.005,SILVER,METAL)
+    if alien {
+        m.drum(v(0.0,0.112,-0.060),0.022,0.016,0x0c0618,ENAMEL)
+        m.hoop(v(0.0,0.121,-0.060),0.022,0.004,SILVER,METAL)
     }
     move m.mesh
+}
+
+fn robot_head(mut m: Model) {
+    let c = profile(BODY_ROBOT).skin
+    m.ball(v(0.0,-0.018,0.097),v(0.065,0.06,0.095),0x3f4c52,METAL,rx(0.18))
+    for k in 0..5u64 { m.hoop(v(0.0,-0.008-0.010*k.to_f32(),0.112+0.017*k.to_f32()),0.058,0.006,0x59666d,METAL,rx(HALF_PI+0.4)) }
+    m.box(math.Vec3.ZERO,v(0.241,0.175,0.242),c,ENAMEL,0.045)
+    m.box(v(0.0,0.086,-0.021),v(0.205,0.035,0.093),NIGHT,ENAMEL,0.012)
+    m.hoop(v(0.0,0.0,0.004),0.1275,0.0016,0x6c7a80,METAL,math.Quat.IDENTITY,30)
+    for i in 0..9u64 { m.box(v(i.to_f32()*0.016-0.064,0.089,0.062),v(0.008,0.012,0.046),BLACK,MATTE) }
+    for s in [-1.0f32,1.0] {
+        m.drum(v(s*0.123,0.012,0.0),0.031,0.020,0x54636a,METAL,rz(HALF_PI),18)
+        m.drum(v(s*0.134,0.012,0.0),0.019,0.010,NIGHT,ENAMEL,rz(HALF_PI),14)
+        m.rod(v(s*0.136,0.012,0.0),v(s*0.146,0.050,-0.085),0.0030,SILVER,METAL)
+        m.ball(v(s*0.146,0.050,-0.085),math.Vec3.splat(0.0075),RED_INK,LED)
+        for z in [-0.092f32,0.094] { m.drum(v(s*0.088,0.082,z),0.0065,0.006,SILVER,METAL,math.Quat.IDENTITY,6) }
+        m.box(v(s*0.090,0.0885,0.034),v(0.030,0.002,0.013),AMBER,ENAMEL)
+    }
+    m.drum(v(0.0,0.114,-0.058),0.028,0.022,RED_INK,LED)
+    m.hoop(v(0.0,0.13,-0.058),0.029,0.005,SILVER,METAL)
 }

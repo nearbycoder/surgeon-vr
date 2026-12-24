@@ -41,7 +41,20 @@ float castShade(highp vec3 world) {
       texture(u_surgical,vec3(uv+d,z))+texture(u_surgical,vec3(uv-d,z))+
       texture(u_surgical,vec3(uv+e,z))+texture(u_surgical,vec3(uv-e,z)));
   }
-  return 1.0-0.51*(1.0-lit)*(1.0-smoothstep(0.87,0.995,edge));
+  return 1.0-0.62*(1.0-lit)*(1.0-smoothstep(0.87,0.995,edge));
+}
+// The lamp seen in something wet: a ring of eight bulbs. Soft is how blurred the mirror
+// is, in metres. Tight draws the ring smaller than it is, for things as small as a drop.
+float bulbsIn(highp vec3 at, vec3 ray, float soft, float tight) {
+  if(ray.y<0.12)return 0.0;
+  soft += min(0.12,length(fwidth(ray))*0.35);
+  highp vec2 q = at.xz + ray.xz*((e_lamp.y-at.y)/ray.y) - e_lamp.xz;
+  q *= tight;
+  highp float far = length(q);
+  highp float turn = (fract(atan(q.y,q.x)*1.2732395+0.5)-0.5)*0.7853982;
+  highp float d = length(vec2(far-0.200,turn*0.200));
+  float ring = 1.0-smoothstep(0.052-soft*0.3,0.062+soft,d);
+  return ring + 0.35*(1.0-smoothstep(0.03,0.05+soft,far));
 }
 #endif`
 

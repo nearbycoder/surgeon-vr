@@ -184,10 +184,14 @@ struct Guide {
 }
 
 fn Guide.new(mut w: bxr.World, pal: Palette, shapes: [bxr.MeshId;4]) -> Guide {
-    let mist = w.material(bxr.Material {
-        shade: bxr.abi.SHADE_GLOW, flags: bxr.abi.MATF_BLEND, emissive: math.Vec3.splat(1.1), layer: 13
-        params: math.Vec4.new(1.5,1.6,0.0,0.0)
-    })
+    // Fingers, knuckles and palm on layers of their own, so two ghosts are six draws and not sixty.
+    let mist = [bxr.MaterialId { raw: 0 };3]
+    for i in 0..3u64 {
+        mist[i] = w.material(bxr.Material {
+            shade: bxr.abi.SHADE_GLOW, flags: bxr.abi.MATF_BLEND, emissive: math.Vec3.splat(1.1), layer: 12+i.to_u32()
+            params: math.Vec4.new(1.5,1.6,0.0,0.0)
+        })
+    }
     let m = model(14)
     m.taper(v(0.0,0.030,0.0),math.Vec3.ZERO,0.019,0.001,PEARL,MATTE,14)
     m.drum(v(0.0,0.048,0.0),0.0085,0.036,PEARL,MATTE)
@@ -196,7 +200,7 @@ fn Guide.new(mut w: bxr.World, pal: Palette, shapes: [bxr.MeshId;4]) -> Guide {
     let label = words(mut w,pal," ",math.Vec3.ZERO,0.0155,0xffd28a)
     label.show(mut w,false)
     let g = Guide { arrow,label }
-    for _ in 0..2u64 { g.ghosts.push(Mitts.new(mut w,shapes,mist)) }
+    for _ in 0..2u64 { g.ghosts.push(Mitts.new(mut w,shapes,mist[0],mist[1],mist[2])) }
     g
 }
 

@@ -1,0 +1,284 @@
+/// Soft solids. Lumps melt into one another and one skin is found over all of them, with
+/// the shade in every crease baked in, so a hand is a hand and not a bag of marbles.
+namespace surgery
+
+@derive(Copy)
+struct Lump {
+    /// Centre of an oval, or one end of a limb.
+    a: math.Vec3
+    /// Half sizes of an oval, or the other end of a limb.
+    b: math.Vec3
+    ra: f32 = 0.0
+    rb: f32 = 0.0
+    q: math.Quat = math.Quat.IDENTITY
+    oval: bool = false
+    cut: bool = false
+    tint: math.Vec3 = math.Vec3.ONE
+    melt: f32 = 0.01
+    mid: math.Vec3 = math.Vec3.ZERO
+    far: f32 = 0.0
+}
+
+struct Clay {
+    lumps: Vec<Lump>
+    /// Only colour: a flush, a bruise, a five o'clock shadow.
+    dabs: Vec<Lump>
+    tint: math.Vec3
+    melt: f32
+    /// The lumps that matter where it is being looked at.
+    close: Vec<u64>
+}
+
+fn swatch(c: u32) -> math.Vec3 {
+    v(((c>>16)&255).to_f32(),((c>>8)&255).to_f32(),(c&255).to_f32()).scale(1.0/255.0)
+}
+
+fn clay(color: u32, melt: f32 = 0.012) -> Clay { Clay { lumps: [], dabs: [], tint: swatch(color), melt, close: [] } }
+
+fn Clay.oval(mut c: Clay, pos: math.Vec3, size: math.Vec3, q: math.Quat = math.Quat.IDENTITY, melt: f32 = -1.0) {
+    let k = if melt < 0.0 { c.melt } else { melt }
+    c.lumps.push(Lump { a:pos,b:size,q:q.conjugate(),oval:true,tint:c.tint,melt:k,mid:pos,far:std.f32.max(size.x,std.f32.max(size.y,size.z)) })
+}
+
+fn Clay.limb(mut c: Clay, a: math.Vec3, b: math.Vec3, ra: f32, rb: f32, melt: f32 = -1.0) {
+    let k = if melt < 0.0 { c.melt } else { melt }
+    c.lumps.push(Lump { a,b,ra,rb,tint:c.tint,melt:k,mid:a.lerp(b,0.5),far:a.distance(b)*0.5+std.f32.max(ra,rb) })
+}
+
+fn Clay.scoop(mut c: Clay, pos: math.Vec3, size: math.Vec3, melt: f32 = 0.006, q: math.Quat = math.Quat.IDENTITY) {
+    c.lumps.push(Lump { a:pos,b:size,q:q.conjugate(),oval:true,cut:true,melt })
+}
+
+fn Clay.crease(mut c: Clay, a: math.Vec3, b: math.Vec3, r: f32, melt: f32 = 0.004) {
+    c.lumps.push(Lump { a,b,ra:r,rb:r,cut:true,melt })
+}
+
+/// `strength` of 1 covers whatever is under the middle of it.
+fn Clay.dab(mut c: Clay, pos: math.Vec3, size: math.Vec3, color: u32, strength: f32) {
+    c.dabs.push(Lump { a:pos,b:size,ra:strength,tint:swatch(color) })
+}
+
+fn Lump.gap(l: Lump, p: math.Vec3) -> f32 {
+    if l.oval {
+        let d = l.q.mul_vec3(p.sub(l.a))
+        let e = v(d.x/l.b.x,d.y/l.b.y,d.z/l.b.z)
+        let k = e.length()
+        if k < 0.0001 { return -std.f32.min(l.b.x,std.f32.min(l.b.y,l.b.z)) }
+        return k*(k-1.0)/v(e.x/l.b.x,e.y/l.b.y,e.z/l.b.z).length()
+    }
+    let along = l.b.sub(l.a)
+    let t = sat(p.sub(l.a).dot(along)/std.f32.max(along.length_sq(),0.0000001))
+    p.distance(l.a.add(along.scale(t)))-(l.ra+(l.rb-l.ra)*t)
+}
+
+fn Clay.gap(c: Clay, p: math.Vec3) -> f32 {
+    let d: f32 = 1.0
+    for i in c.close {
+        let l = c.lumps[i]
+        let away = p.distance(l.mid)-l.far
+        if l.cut {
+            if -away < d-l.melt { continue }
+            let g = -l.gap(p)
+            let h = std.f32.max(l.melt-std.f32.abs(d-g),0.0)/l.melt
+            d = std.f32.max(d,g)+h*h*l.melt*0.25
+            continue
+        }
+        if away > d+l.melt { continue }
+        let g = l.gap(p)
+        let h = std.f32.max(l.melt-std.f32.abs(d-g),0.0)/l.melt
+        d = std.f32.min(d,g)-h*h*l.melt*0.25
+    }
+    d
+}
+
+/// Forgets every lump that can't reach this ball.
+fn Clay.focus(mut c: Clay, p: math.Vec3, r: f32) {
+    c.close.clear()
+    for i in 0..c.lumps.len() { if p.distance(c.lumps[i].mid)-c.lumps[i].far < r+c.lumps[i].melt { c.close.push(i) } }
+}
+
+fn Clay.slope(c: Clay, p: math.Vec3, e: f32) -> math.Vec3 {
+    let a = v(1.0,-1.0,-1.0)
+    let b = v(-1.0,-1.0,1.0)
+    let d = v(-1.0,1.0,-1.0)
+    let f = math.Vec3.ONE
+    a.scale(c.gap(p.add(a.scale(e)))).add(b.scale(c.gap(p.add(b.scale(e))))).add(d.scale(c.gap(p.add(d.scale(e))))).add(f.scale(c.gap(p.add(f.scale(e))))).normalize_or_zero()
+}
+
+fn Clay.hue(c: Clay, p: math.Vec3) -> u32 {
+    let total: f32 = 0.0
+    let sum = math.Vec3.ZERO
+    for i in c.close {
+        let l = c.lumps[i]
+        if l.cut { continue }
+        let g = std.f32.max(l.gap(p),0.0)+0.0016
+        let w = 1.0/(g*g*g)
+        total += w
+        sum = sum.add(l.tint.scale(w))
+    }
+    let t = sum.scale(1.0/total)
+    for l in c.dabs {
+        let d = p.sub(l.a)
+        let k = 1.0-sat(v(d.x/l.b.x,d.y/l.b.y,d.z/l.b.z).length())
+        t = t.lerp(l.tint,k*k*(3.0-2.0*k)*l.ra)
+    }
+    let r = (sat(t.x)*255.0+0.5).to_u32()
+    let g = (sat(t.y)*255.0+0.5).to_u32()
+    let b = (sat(t.z)*255.0+0.5).to_u32()
+    (r<<16)|(g<<8)|b
+}
+
+/// Finds the skin on a grid of this cell size and adds it to the model.
+fn Model.clay(mut m: Model, mut c: Clay, cell: f32, finish: u32) {
+    let low = math.Vec3.splat(9.0)
+    let high = math.Vec3.splat(-9.0)
+    for l in c.lumps {
+        if l.cut { continue }
+        low = low.min(l.mid.sub(math.Vec3.splat(l.far)))
+        high = high.max(l.mid.add(math.Vec3.splat(l.far)))
+    }
+    low = low.sub(math.Vec3.splat(cell*2.3))
+    let span = high.add(math.Vec3.splat(cell*2.3)).sub(low)
+    // Whole blocks of four, so the ones nowhere near the surface cost a single look.
+    let bx = (span.x/cell).to_u64()/4+1
+    let by = (span.y/cell).to_u64()/4+1
+    let bz = (span.z/cell).to_u64()/4+1
+    let nx = bx*4
+    let ny = by*4
+    let nz = bz*4
+    let busy: Vec<u64> = []
+    let field: Vec<f32> = Vec.filled(nx*ny*nz,1.0)
+    for z in 0..bz {
+        for y in 0..by {
+            for x in 0..bx {
+                let corner = v((x*4).to_f32(),(y*4).to_f32(),(z*4).to_f32())
+                let middle = low.add(corner.add(math.Vec3.splat(1.5)).scale(cell))
+                c.focus(middle,cell*7.6)
+                // Nothing in reach: it is well outside.
+                let d = if c.close.len() == 0 { 1.0 } else { c.gap(middle) }
+                let near = std.f32.abs(d) < cell*4.3
+                if near { busy.push((z*by+y)*bx+x) }
+                for k in 0..64u64 {
+                    let i = k%4
+                    let j = (k/4)%4
+                    let h = k/16
+                    let at = ((z*4+h)*ny+y*4+j)*nx+x*4+i
+                    field[at] = if near { c.gap(low.add(corner.add(v(i.to_f32(),j.to_f32(),h.to_f32())).scale(cell))) } else { d }
+                }
+            }
+        }
+    }
+    let start = m.mesh.vertex_count().to_u32()
+    let slot: Vec<u32> = Vec.filled(nx*ny*nz,0u32)
+    let count: u32 = 0
+    for block in busy {
+        let ox = (block%bx)*4
+        let oy = (block/bx%by)*4
+        let oz = (block/(bx*by))*4
+        // Far enough for the shade in the creases as well.
+        c.focus(low.add(v(ox.to_f32(),oy.to_f32(),oz.to_f32()).add(math.Vec3.splat(2.0)).scale(cell)),cell*3.6+0.034)
+        for z in oz..std.num.min(oz+4,nz-1) { for y in oy..std.num.min(oy+4,ny-1) {
+            for x in ox..std.num.min(ox+4,nx-1) {
+                let at = (z*ny+y)*nx+x
+                let mask: u32 = 0
+                for k in 0..8u64 {
+                    if field[at+(k&1)+((k>>1)&1)*nx+(k>>2)*nx*ny] < 0.0 { mask += 1 }
+                }
+                if mask == 0 || mask == 8 { continue }
+                let sum = math.Vec3.ZERO
+                let hits: f32 = 0.0
+                for k in 0..8u64 {
+                    for axis in 0..3u64 {
+                        let bit = 1u64<<axis
+                        if (k&bit) != 0 { continue }
+                        let o = k|bit
+                        let f0 = field[at+(k&1)+((k>>1)&1)*nx+(k>>2)*nx*ny]
+                        let f1 = field[at+(o&1)+((o>>1)&1)*nx+(o>>2)*nx*ny]
+                        if (f0 < 0.0) == (f1 < 0.0) { continue }
+                        let t = f0/(f0-f1)
+                        let p = v((k&1).to_f32(),((k>>1)&1).to_f32(),(k>>2).to_f32())
+                        let step = v(if axis == 0 { t } else { 0.0 },if axis == 1 { t } else { 0.0 },if axis == 2 { t } else { 0.0 })
+                        sum = sum.add(p.add(step))
+                        hits += 1.0
+                    }
+                }
+                let p = low.add(v(x.to_f32(),y.to_f32(),z.to_f32()).add(sum.scale(1.0/hits)).scale(cell))
+                // The corners already say roughly which way is out.
+                let e = [field[at],field[at+1],field[at+nx],field[at+nx+1],field[at+nx*ny],field[at+nx*ny+1],field[at+nx*ny+nx],field[at+nx*ny+nx+1]]
+                let n = v(e[1]+e[3]+e[5]+e[7]-e[0]-e[2]-e[4]-e[6],e[2]+e[3]+e[6]+e[7]-e[0]-e[1]-e[4]-e[5],e[4]+e[5]+e[6]+e[7]-e[0]-e[1]-e[2]-e[3]).normalize_or_zero()
+                // Settle onto the surface itself, but never out of the cell's neighbourhood.
+                p = p.sub(n.scale(std.f32.clamp(c.gap(p),-cell*0.6,cell*0.6)))
+                n = c.slope(p,cell*0.30)
+                let shade: f32 = 1.0
+                for s in [0.008f32,0.026] {
+                    shade -= sat((s-c.gap(p.add(n.scale(s))))/s)*0.40
+                }
+                let _ = m.mesh.vertex(p,n,c.hue(p).to_f32(),finish.to_f32()+std.f32.clamp(shade,0.16,0.97))
+                count += 1
+                slot[at] = start+count
+            }
+        } }
+    }
+    let step = [1u64,nx,nx*ny]
+    for z in 1..nz-1 {
+        for y in 1..ny-1 {
+            for x in 1..nx-1 {
+                let at = (z*ny+y)*nx+x
+                let inside = field[at] < 0.0
+                for axis in 0..3u64 {
+                    if inside == (field[at+step[axis]] < 0.0) { continue }
+                    let u = step[(axis+1)%3]
+                    let w = step[(axis+2)%3]
+                    let a = slot[at]
+                    let b = slot[at-u]
+                    let d = slot[at-u-w]
+                    let e = slot[at-w]
+                    if a == 0 || b == 0 || d == 0 || e == 0 { continue }
+                    if inside {
+                        m.mesh.triangle(a-1,b-1,d-1)
+                        m.mesh.triangle(a-1,d-1,e-1)
+                    } else {
+                        m.mesh.triangle(a-1,d-1,b-1)
+                        m.mesh.triangle(a-1,e-1,d-1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A sheet of cloth from a rule for where each thread goes. `u` runs down the rows and `s`
+/// along them, both 0 to 1, and it faces `s` cross `u`. Valleys in it are shaded and ridges are worn a little lighter.
+fn Model.sheet(mut m: Model, rows: u64, cols: u64, color: u32, finish: u32, depth: f32, place: |f32,f32| -> math.Vec3) {
+    let start = m.mesh.vertex_count().to_u32()
+    let wide = cols+1
+    let points: Vec<math.Vec3> = Vec.with_capacity((rows+1)*wide)
+    for i in 0..=rows { for j in 0..=cols { points.push(place(i.to_f32()/rows.to_f32(),j.to_f32()/cols.to_f32())) } }
+    let round = points[0].distance(points[cols]) < 0.0001
+    for i in 0..=rows {
+        for j in 0..=cols {
+            let up = points[(if i == 0 { 0 } else { i-1 })*wide+j]
+            let down = points[std.num.min(i+1,rows)*wide+j]
+            let left = points[i*wide+(if j > 0 { j-1 } else if round { cols-1 } else { 0 })]
+            let right = points[i*wide+(if j < cols { j+1 } else if round { 1 } else { cols })]
+            let p = points[i*wide+j]
+            let n = right.sub(left).cross(down.sub(up)).normalize_or_zero()
+            let dip = up.add(down).add(left).add(right).scale(0.25).sub(p).dot(n)
+            let _ = m.mesh.vertex(p,n,color.to_f32(),finish.to_f32()+std.f32.clamp(0.84-dip*depth,0.22,0.97))
+        }
+    }
+    for i in 0..rows {
+        for j in 0..cols {
+            let a = start+(i*wide+j).to_u32()
+            let w = wide.to_u32()
+            m.mesh.triangle(a,a+w+1,a+w)
+            m.mesh.triangle(a,a+1,a+w+1)
+        }
+    }
+}
+
+/// Sharp along the top, soft in between: how cloth folds.
+fn pleat(x: f32) -> f32 {
+    let s = 1.0-std.f32.abs(sine(x))
+    s*s*(0.4+0.6*s)
+}

@@ -9,6 +9,12 @@ Open Font License 1.1 (`OFL.txt`). Downloaded from
 `atlas.png` is made from it by `node tools/gen-font.mjs`, along with `engine/ui/font.blood`. Don't
 edit either by hand.
 
+## In this game
+
+Vital Error redraws the letters in Barlow Condensed Bold, by Jeremy Tribby, also under the SIL Open
+Font License 1.1 (`BARLOW-OFL.txt`). Run `node tools/font.mjs` from the project root to do it again.
+Arrows, ticks and other marks that Barlow doesn't have are still B612.
+
 ## Atlas format
 
 - 2048 x 2048, 8-bit greyscale PNG. A browser decodes it to red = green = blue = value, alpha = 255.

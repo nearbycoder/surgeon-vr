@@ -72,7 +72,7 @@ fn new_game(mut w: bxr.World, opt: Options) -> Game {
     locomotion.teleport.ground.push(bxr.interact.Ground {center:math.Vec3.ZERO,half:math.Vec2.new(1.96,1.88)})
     let shapes = mitt_shapes(mut w,opt.uniform)
     let mitts: Vec<Mitts> = []
-    for _ in 0..2u64 { mitts.push(Mitts.new(mut w,shapes,pal.paint)) }
+    for _ in 0..2u64 { mitts.push(Mitts.new(mut w,shapes,pal.paint,pal.paint,pal.paint)) }
     let nurse = Nurse.new(mut w,pal)
     let guide = Guide.new(mut w,pal,shapes)
     let pops = Pops.new(mut w,pal)

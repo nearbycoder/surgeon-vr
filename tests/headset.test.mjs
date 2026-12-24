@@ -199,7 +199,8 @@ test('hands-only Android XR profile aims and pinches, including after tracking l
   await frames(p,6)
   await p.evaluate(()=>press(1))
   await waitXR(p,()=>read('rightCargo')===4)
-  await p.evaluate(()=>atGuide());await frames(p,6)
+  // Long frames are capped, so a slow machine needs more of them to swing the arm over the pan.
+  await p.evaluate(()=>atGuide());await frames(p,24)
   await p.evaluate(()=>press(0))
   await waitXR(p,()=>read('progress')===1)
 })

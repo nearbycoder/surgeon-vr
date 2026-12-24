@@ -74,20 +74,31 @@ struct Mitts {
 fn mitt_shapes(mut w: bxr.World, outfit: u32) -> [bxr.MeshId;4] {
     let c = rubber(outfit)
     let ball = model(10)
-    ball.ball(math.Vec3.ZERO,math.Vec3.ONE,c,LATEX,math.Quat.IDENTITY,10)
+    ball.ball(math.Vec3.ZERO,math.Vec3.ONE,c,LATEX,math.Quat.IDENTITY,12)
     let rod = model(9)
-    rod.taper(v(0.0,-0.5,0.0),v(0.0,0.5,0.0),1.0,0.93,c,LATEX,9)
+    rod.taper(v(0.0,-0.5,0.0),v(0.0,0.5,0.0),1.0,0.93,c,LATEX,12)
     let palm = model(14)
-    palm.ball(math.Vec3.ZERO,v(0.043,0.0165,0.050),c,LATEX,math.Quat.IDENTITY,14)
+    let hand = clay(c,0.012)
+    hand.oval(v(0.0,-0.001,0.004),v(0.0405,0.0140,0.047))
+    hand.oval(v(0.0,0.0,0.050),v(0.0270,0.0195,0.030))
+    for s in [-1.0f32,1.0] { hand.oval(v(0.020*s,-0.009,0.028),v(0.0165,0.0115,0.024)) }
+    for k in 0..4u64 {
+        let x = (k.to_f32()-1.5)*0.0205
+        hand.limb(v(x*0.45,0.0110,0.036),v(x,0.0085,-0.034),0.0034,0.0062,0.007)
+    }
+    // Rubber pulled tight across the back of the hand.
+    hand.crease(v(-0.026,0.0175,0.018),v(0.004,0.0190,0.026),0.0011,0.005)
+    hand.crease(v(0.000,0.0185,0.036),v(0.024,0.0165,0.028),0.0011,0.005)
+    palm.clay(mut hand,0.0042,LATEX)
     [w.mesh(move ball.mesh),w.mesh(move rod.mesh),w.mesh(move palm.mesh),w.mesh(sleeve(outfit))]
 }
 
-fn Mitts.new(mut w: bxr.World, shapes: [bxr.MeshId;4], mat: bxr.MaterialId) -> Mitts {
+fn Mitts.new(mut w: bxr.World, shapes: [bxr.MeshId;4], mat: bxr.MaterialId, joint: bxr.MaterialId, flat: bxr.MaterialId) -> Mitts {
     let m = Mitts {
-        balls: pool(mut w,shapes[0],mat,20)
+        balls: pool(mut w,shapes[0],joint,20)
         rods: pool(mut w,shapes[1],mat,19)
-        palm: w.spawn(shapes[2],mat,math.Vec3.ZERO)
-        cuff: w.spawn(shapes[3],mat,math.Vec3.ZERO)
+        palm: w.spawn(shapes[2],flat,math.Vec3.ZERO)
+        cuff: w.spawn(shapes[3],flat,math.Vec3.ZERO)
     }
     m.hide(mut w)
     m

@@ -1,0 +1,93 @@
+/// What the hospital has seen fit to put on its walls.
+namespace surgery
+
+struct Notice {
+    at: math.Vec3
+    turn: f32
+    wide: f32
+    tall: f32
+    paper: u32
+}
+
+/// Beside the window, along both side walls, and by the way out.
+fn notice(i: u64) -> Notice {
+    match i {
+        0 => Notice { at:v(-2.578,1.74,0.42),turn:HALF_PI,wide:0.62,tall:0.84,paper:0xe9e2cf }
+        1 => Notice { at:v(-2.578,1.70,1.42),turn:HALF_PI,wide:0.74,tall:0.50,paper:0xb3202c }
+        2 => Notice { at:v(2.578,1.74,0.42),turn:-HALF_PI,wide:0.62,tall:0.84,paper:0x17383d }
+        3 => Notice { at:v(2.578,1.70,1.42),turn:-HALF_PI,wide:0.74,tall:0.50,paper:0xe8b13a }
+        4 => Notice { at:v(-1.62,1.66,2.418),turn:PI,wide:0.70,tall:0.92,paper:0xe9e2cf }
+        _ => Notice { at:v(1.62,1.66,2.418),turn:PI,wide:0.70,tall:0.92,paper:0x122a30 }
+    }
+}
+
+/// Paper, frame, and pictures simple enough to be read from the stool.
+fn notice_boards() -> bxr.geo.Mesh {
+    let m = model(16)
+    for i in 0..6u64 {
+        let n = notice(i)
+        let q = ry(n.turn)
+        m.box(n.at,v(n.wide+0.05,n.tall+0.05,0.022),0x26363b,METAL,0.008,q)
+        m.box(n.at.add(q.mul_vec3(v(0.0,0.0,0.010))),v(n.wide,n.tall,0.010),n.paper,ENAMEL,0.003,q)
+        for x in [-1.0f32,1.0] { for y in [-1.0f32,1.0] { m.ball(n.at.add(q.mul_vec3(v(x*(n.wide*0.5+0.012),y*(n.tall*0.5+0.012),0.012))),math.Vec3.splat(0.008),SILVER,METAL,math.Quat.IDENTITY,8) } }
+    }
+    // A diagram of somebody, for reference.
+    let n = notice(0)
+    let q = ry(n.turn)
+    let ink: u32 = 0x9b2f35
+    m.picture(n,q,v(0.0,0.155,0.0),v(0.058,0.070,0.004),ink)
+    m.picture(n,q,v(0.0,-0.030,0.0),v(0.100,0.130,0.004),ink)
+    for s in [-1.0f32,1.0] {
+        m.picture(n,q,v(0.135*s,-0.010,0.0),v(0.022,0.125,0.004),ink)
+        m.picture(n,q,v(0.045*s,-0.225,0.0),v(0.031,0.110,0.004),ink)
+    }
+    m.picture(n,q,v(0.022,0.030,0.002),v(0.026,0.030,0.005),0xe9e2cf)
+    m.picture(n,q,v(-0.006,-0.060,0.002),v(0.058,0.036,0.005),0xe9b8a0)
+    // Two hands, one of them clean.
+    let h = notice(5)
+    let turn = ry(h.turn)
+    for s in [-1.0f32,1.0] {
+        let c: u32 = if s < 0.0 { 0x68efc7 } else { 0xd22436 }
+        m.picture(h,turn,v(0.155*s,-0.045,0.0),v(0.066,0.080,0.004),c)
+        for k in 0..4u64 { m.picture(h,turn,v(0.155*s+(k.to_f32()-1.5)*0.034,0.070-0.010*std.f32.abs(k.to_f32()-1.4),0.0),v(0.0135,0.070,0.004),c) }
+        m.picture(h,turn,v(0.080*s,-0.030,0.0),v(0.040,0.0150,0.004),c)
+    }
+    move m.mesh
+}
+
+fn Model.picture(mut m: Model, n: Notice, q: math.Quat, at: math.Vec3, size: math.Vec3, c: u32) {
+    m.ball(n.at.add(q.mul_vec3(at.add(v(0.0,0.0,0.016)))),size,c,MATTE,q,18)
+}
+
+fn hang_notices(mut w: bxr.World, pal: Palette) {
+    let _ = w.spawn(w.mesh(notice_boards()),pal.fixture,math.Vec3.ZERO)
+    let dark: u32 = 0x1a2326
+    let say: [(u64,f32,f32,u32,str);21] = [
+        (0,0.350,0.058,0xb3202c,"KNOW YOUR PATIENT")
+        (0,-0.366,0.024,dark,"PARTS MAY DIFFER")
+        (1,0.150,0.044,0xffffff,"IN CASE OF FIRE")
+        (1,0.040,0.076,0xffffff,"FINISH FIRST")
+        (1,-0.155,0.028,0xffd9d4,"THEN LEAVE CALMLY WITH THE KIDNEY")
+        (2,0.330,0.034,0x68efc7,"EYE TEST")
+        (2,0.215,0.115,0xf5f4ec,"E")
+        (2,0.085,0.070,0xf5f4ec,"R R")
+        (2,-0.020,0.050,0xf5f4ec,"O R O")
+        (2,-0.110,0.036,0xf5f4ec,"R I S F")
+        (2,-0.185,0.026,0xf5f4ec,"I N E  D O")
+        (2,-0.250,0.018,0xf5f4ec,"N O T  S Q U I N T")
+        (3,0.130,0.050,dark,"DAYS SINCE")
+        (3,-0.005,0.110,dark,"0")
+        (3,-0.160,0.036,dark,"THE LAST INCIDENT")
+        (4,0.350,0.046,0xb3202c,"PATIENT RIGHTS")
+        (4,0.180,0.034,dark,"1. YOU MAY REMAIN SILENT")
+        (4,0.060,0.034,dark,"2. WE WOULD PREFER IT")
+        (4,-0.300,0.026,dark,"SEE RECEPTION FOR LEFTS")
+        (5,0.330,0.062,0xf5f4ec,"WASH THESE")
+        (5,-0.290,0.036,0x68efc7,"BEFORE.  AND ESPECIALLY AFTER.")
+    ]
+    for line in say {
+        let n = notice(line.0)
+        let q = ry(n.turn)
+        let _ = words(mut w,pal,line.4,n.at.add(q.mul_vec3(v(0.0,line.1,0.0175))),line.2,line.3,q)
+    }
+}

@@ -643,6 +643,7 @@ vec3 tiled(vec3 n, vec3 v, vec2 uv, float dist) {
 #if SHADE == SPLASH
 // One splash of blood on a quad. The tint is a seed, how far it has run down, and how dry it is. The
 // param is its age in seconds, or below zero for a puff of spray in the air.
+float bulbsIn(highp vec3 at, vec3 ray, float soft, float tight);
 vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   vec2 p = uv * 2.0 - 1.0;
   float seed = v_one.x * 40.0 + 1.0;
@@ -653,6 +654,11 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   vec2 o = p;
   o.y -= run * 0.52;
   o /= mix(1.0, 0.62, run);
+  // No two land alike: some hit square, some come in low and skid, some break up on the way.
+  float sort = fract(seed * 0.6180 + 0.17) * (1.0 - step(0.001, run)) * step(0.0, age);
+  float skid = smoothstep(0.40, 0.44, sort) * (1.0 - smoothstep(0.70, 0.74, sort));
+  o.y *= 1.0 + 1.15 * skid;
+  o.x = mix(o.x, o.x * (0.86 + 0.34 * o.x) + 0.10, skid);
   float a = atan(o.y, o.x), r = length(o);
   float body = 0.33 + 0.060 * sin(a * 2.0 + seed * 3.0) + 0.045 * sin(a * 3.0 + seed * 7.0) + 0.022 * sin(a * 7.0 + seed * 11.0);
   float pool = smoothstep(0.11,0.28,v_two.y);
@@ -669,6 +675,16 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   d = join(d, length(o - way * t) - mix(0.055, 0.007, t / reach), 0.075);
   d = join(d, length(o - way * reach * grown) - 0.012 - 0.026 * w0, 0.022);
   d = min(d, length(o - way * min(reach + 0.07 + 0.16 * w0, 0.95) * grown) - 0.022 * fract(u0 * 7.3 + 0.2));
+  if (sort > 0.72) {
+    // A handful of round drops that never got together.
+    d = 1.0;
+    for (int i = 0; i < 5; i++) {
+      float k = float(i), u = hash1(vec2(k + 3.1, seed)), w = hash1(vec2(seed + 5.3, k));
+      vec2 c0 = vec2(cos(k * 2.4 + seed), sin(k * 2.4 + seed)) * (0.12 + 0.52 * u) * step(0.5, k);
+      vec2 e = o - c0;
+      d = join(d, length(e) * (1.0 + 0.07 * sin(atan(e.y, e.x) * 3.0 + seed + k)) - (k < 0.5 ? 0.27 : 0.045 + 0.13 * w * w) * grown, 0.05);
+    }
+  }
   if (run > 0.0) {
     // Trails that crawl down a wall, each at its own pace, with a bead at the end.
     float lane = floor((o.x + 1.0) * 5.5);
@@ -691,26 +707,36 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   vec3 along = dFdx(v_at), up = dFdy(v_at);
   vec3 g = cross(up, n) * slope.x + cross(n, along) * slope.y;
   float size = max(length(g), 1e-9);
-  float brim = smoothstep(-0.11, -0.01, d);
-  float lumps = gyr(vec3(p * 9.0, seed)) * 0.5;
-  vec3 m = normalize(n + g / size * brim * 0.85 * sign(dot(cross(along, up), n)) + 0.07 * lumps * n.yzx);
+  // Thick at the lip, dished in the middle, and trembling a little until it sets.
+  float brim = smoothstep(-0.105, -0.018, d);
+  float wide = 0.55 + v_two.y * 14.0;
+  vec3 lumps = vec3(gyr(vec3(p * 3.4 * wide, seed)), 0.0, gyr(vec3(p.yx * 3.4 * wide, seed + 4.0)))
+    + 0.22 * vec3(gyr(vec3(p * 13.0 * wide, seed)), 0.0, gyr(vec3(p.yx * 13.0 * wide, seed + 4.0)));
+  vec3 m = normalize(n + g / size * brim * 0.62 * sign(dot(cross(along, up), n)) + 0.070 * lumps);
   float dry = v_one.z;
-  vec3 c = mix(mix(vec3(0.21, 0.0016, 0.0026), vec3(0.096, 0.0004, 0.0010), thick), vec3(0.046, 0.0028, 0.0020), dry * 0.75);
+  vec3 c = mix(vec3(0.150, 0.0013, 0.0022), vec3(0.056, 0.0005, 0.0012), smoothstep(0.05, 0.95, thick));
+  c = mix(c, vec3(0.034, 0.0026, 0.0018), dry * 0.75);
+  // The rim dries first and darkest.
+  c *= 1.0 - 0.45 * dry * brim;
   vec3 l = e_sun.xyz;
-  vec3 h = normalize(l + v);
-  float nv = clamp(dot(m, v), 0.0, 1.0), nh = max(dot(m, h), 0.0);
-  float shine = 1.0 - 0.75 * dry;
-  vec3 light = c * ((e_sun_color.rgb + e_lamp_color.rgb*0.81) * max(dot(m, l), 0.0) + mix(e_below.rgb, e_above.rgb, m.y * 0.5 + 0.5) * 1.2);
-  light += e_sun_color.rgb * shine * (0.010 * pow(nh, 40.0) + 0.38 * pow(nh, 600.0));
-  light += sky(2.0 * dot(m, v) * m.y - v.y, 0.15) * (0.05 + 0.7 * pow(1.0 - nv, 5.0)) * shine;
-  // Whatever is bright on the far side of it, mirrored in patches.
-  vec3 over = normalize(vec3(-v.x, 0.55, -v.z) + n * 0.4);
-  float glint = max(dot(normalize(m + 0.10 * lumps * n.zxy), normalize(over + v)), 0.0);
-  light += vec3(1.0, 0.63, 0.63) * shine * (0.002 * pow(glint, 30.0) + 0.17 * pow(glint, 2000.0)) * (0.3 + 0.7 * thick);
-  // Horizontal gloops pick up the rectangular lamp and the teal theatre.
+  vec3 to = e_lamp.xyz - v_at;
+  float far = dot(to, to);
+  vec3 lamp = to * inversesqrt(far + 0.0001);
+  vec3 lit = e_lamp_color.rgb / (1.0 + far * 1.6);
+  float nv = clamp(dot(m, v), 0.0, 1.0);
+  float shine = 1.0 - 0.80 * dry;
+  vec3 light = c * (e_sun_color.rgb * max(dot(m, l), 0.0) + lit * 1.05 * max(dot(m, lamp), 0.0) + mix(e_below.rgb, e_above.rgb, m.y * 0.5 + 0.5) * 1.2);
+  // Light that comes back out through the thin part near the edge.
+  light += vec3(0.16, 0.0010, 0.0016) * lit * 0.30 * smoothstep(0.75, 0.10, thick) * (1.0 - dry);
   vec3 reflection = reflect(-v, m);
-  float streak = 1.0 - smoothstep(0.012,0.04,abs(abs(reflection.x + 0.026*lumps)-0.358));
-  light += vec3(0.44,0.50,0.53)*streak*shine*thick*smoothstep(0.51,0.86,reflection.y);
+  float fresnel = 0.030 + 0.60 * pow(1.0 - nv, 5.0);
+  light += sky(reflection.y, 0.15) * fresnel * 1.7 * shine;
+  // The surgical lamp mirrored, bulb by bulb.
+  float see = max(dot(reflection, lamp), 0.0);
+  light += lit * shine * (0.085 * bulbsIn(v_at, reflection, 0.03, 2.7) + 0.008 * pow(see, 26.0));
+  // The strips along the ceiling, in the lip only.
+  float streak = 1.0 - smoothstep(0.02, 0.09, abs(abs(reflection.x) - 0.42));
+  light += e_sun_color.rgb * 0.05 * streak * shine * brim * smoothstep(0.35, 0.80, reflection.y);
   if (age < 0.0) {
     float cloud = smoothstep(1.0, 0.1, length(p) + 0.22 * gyr(vec3(p * 3.6, seed + age)));
     light = vec3(0.30, 0.004, 0.006) * (0.35 + 0.65 * e_sun_color.rgb * 0.3);

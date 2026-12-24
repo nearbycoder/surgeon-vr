@@ -5,35 +5,48 @@ namespace surgery
 fn glove(side: f32, outfit: u32, pinch: bool) -> bxr.geo.Mesh {
     let m = model(11)
     let s = side
-    let c = rubber(outfit)
+    let c = clay(rubber(outfit),0.013)
     if !pinch {
-        m.ball(v(s*0.022,0.013,0.145),v(0.045,0.030,0.055),c,LATEX,ry(s*0.085).mul(rz(-s*0.43)),19)
-        m.ball(v(s*0.034,0.002,0.137),v(0.026,0.036,0.049),c,LATEX,rz(-s*0.32),15)
-        m.ball(v(s*0.025,0.010,0.190),v(0.039,0.031,0.041),c,LATEX)
+        c.oval(v(s*0.024,0.012,0.143),v(0.037,0.024,0.048),ry(s*0.085).mul(rz(-s*0.43)))
+        c.oval(v(s*0.034,0.001,0.137),v(0.022,0.031,0.043),rz(-s*0.32))
+        c.limb(v(s*0.025,0.010,0.170),v(s*0.026,0.009,0.206),0.0275,0.0270)
+        // Loose rubber gathers at the wrist.
+        for k in 0..3u64 {
+            let z = 0.182+0.0075*k.to_f32()
+            c.crease(v(s*0.052,0.018,z),v(s*0.026,0.038,z-0.004),0.0016,0.005)
+            c.crease(v(s*0.026,0.038,z-0.004),v(s*0.000,0.021,z+0.003),0.0016,0.005)
+        }
+        c.crease(v(s*0.010,0.036,0.128),v(s*0.036,0.040,0.156),0.0014,0.006)
+        c.crease(v(-s*0.004,0.030,0.140),v(s*0.022,0.038,0.166),0.0013,0.006)
     } else {
         // Thumb wraps over the near side of the shaft.
-        m.ball(v(-0.006*s,0.025,0.135),v(0.019,0.019,0.035),c,LATEX,ry(0.42*s).mul(rx(-0.12)))
-        m.ball(v(-0.018*s,0.014,0.108),v(0.013,0.014,0.026),c,LATEX,ry(-0.04*s).mul(rx(-0.53)))
-        m.hoop(v(-0.016*s,0.019,0.116),0.0134,0.0011,c,LATEX,rx(1.045))
+        c.limb(v(0.006*s,0.022,0.152),v(-0.012*s,0.025,0.126),0.0190,0.0150)
+        c.oval(v(-0.012*s,0.025,0.126),math.Vec3.splat(0.0155),math.Quat.IDENTITY,0.004)
+        c.limb(v(-0.012*s,0.025,0.126),v(-0.019*s,0.012,0.102),0.0135,0.0112,0.004)
+        c.crease(v(-0.028*s,0.030,0.122),v(-0.004*s,0.041,0.124),0.0012,0.0035)
+        c.crease(v(-0.030*s,0.026,0.117),v(-0.008*s,0.037,0.118),0.0010,0.0030)
     }
     for k in 0..4u64 {
         if (k == 0) != pinch { continue }
         let j = k.to_f32()
         let z = 0.097 + 0.0197*j
-        let radius = 0.012 - j*0.00062
+        let r = 0.0118 - j*0.00062
         let a = v(0.038*s,0.016,z+0.006)
-        let b = v(0.024*s,-0.015,z-0.003)
+        let b = v(0.026*s,-0.015,z-0.003)
         let d = v(0.000*s,-0.023,z)
         let tip = v(-0.016*s,-0.009,z+0.004)
-        m.ball(a,v(radius*1.48,radius*1.53,radius*1.13),c,LATEX)
-        m.taper(a,b,radius*1.14,radius,c,LATEX)
-        m.ball(b,math.Vec3.splat(radius*1.035),c,LATEX)
-        m.taper(b,d,radius,radius*0.96,c,LATEX)
-        m.ball(d,math.Vec3.splat(radius),c,LATEX)
-        m.rod(d,tip,radius*0.90,c,LATEX)
-        m.ball(tip,v(radius,radius*1.18,radius).scale(0.90),c,LATEX,rz(-s*0.34))
-        m.hoop(b.add(v(0.003*s,0.006,0.002)),radius*1.028,0.0011,c,LATEX,along(a,b),9)
+        c.oval(a.add(v(0.002*s,0.003,0.0)),v(r*1.28,r*1.25,r*1.02),math.Quat.IDENTITY,0.008)
+        c.limb(a,b,r*1.08,r*0.98,0.0035)
+        c.oval(b.add(v(0.0012*s,-0.0008,0.0)),math.Vec3.splat(r*1.06),math.Quat.IDENTITY,0.003)
+        c.limb(b,d,r*0.97,r*0.93,0.003)
+        c.limb(d,tip,r*0.93,r*0.84,0.003)
+        // Rubber bunches inside each bend.
+        let out = b.sub(v(0.010*s,0.0,z)).normalize_or_zero()
+        c.crease(b.add(v(0.010*s,0.006,-r)),b.add(v(0.012*s,0.006,r)),0.0011,0.0030)
+        c.crease(b.add(v(0.009*s,0.010,-r)),b.add(v(0.011*s,0.010,r)),0.0010,0.0030)
+        let _ = out
     }
+    m.clay(mut c,0.0036,LATEX)
     move m.mesh
 }
 
@@ -45,24 +58,30 @@ fn wrist_of(side: f32) -> math.Vec3 { v(side*0.026,0.009,0.196) }
 fn sleeve(outfit: u32) -> bxr.geo.Mesh {
     let m = model(16)
     let c = rubber(outfit)
-    let trim: u32 = if outfit == 1 { 0x1d3038 } else if outfit == 3 { 0x6a2634 } else { 0x0b6163 }
-    m.ball(v(0.0,0.0,0.004),v(0.031,0.027,0.026),c,LATEX)
-    m.taper(v(0.0,0.0,0.006),v(0.0,0.0,0.050),0.028,0.033,c,LATEX,16)
-    for k in 0..4u64 { m.hoop(v(0.0,0.0,0.014+0.0095*k.to_f32()),0.0292+0.0011*k.to_f32(),0.0021,c,LATEX,rx(HALF_PI),16) }
-    m.hoop(v(0.0,0.0,0.052),0.0335,0.0034,c,LATEX,rx(HALF_PI),18)
-    // Ribbed knit, then loose cloth that widens and creases toward the elbow.
-    m.taper(v(0.0,0.0,0.046),v(0.0,0.0,0.074),0.0295,0.0315,0xcfd9d2,CLOTH,16)
-    let last = v(0.0,0.0,0.070)
-    let r: f32 = 0.0325
-    for k in 0..6u64 {
-        let a = k.to_f32()
-        let next = v(0.0022*sine(a*2.1),0.0018*cosine(a*1.7),0.090+0.022*a)
-        let wide = 0.0338+0.0017*a+0.0014*sine(a*2.9)
-        m.taper(last,next,r,wide,trim,CLOTH,16)
-        m.hoop(next.sub(v(0.0,0.0,0.002)),wide-0.0014,0.0029,trim,CLOTH,rx(HALF_PI+0.10*sine(a*1.9)),16)
-        last = next
-        r = wide
-    }
+    let trim: u32 = if outfit == 1 { 0x1d3038 } else if outfit == 3 { 0x6a2634 } else { 0x1b4d52 }
+    // The glove's long cuff, stretched over the gown and rolled at the end.
+    m.sheet(14,26,c,LATEX,150.0,{ u, t =>
+        let a = TAU*t
+        let z = u*0.056
+        let roll = if u > 0.90 { 0.0030*sine((u-0.90)*31.4) } else { 0.0 }
+        let r = 0.0262+0.0078*ease(u,0.0,0.75)+0.0013*pleat(z*330.0+1.4*sine(a*2.0)+0.6*sine(a*5.0))*(1.0-0.55*u)+roll
+        v(r*cosine(a),r*0.93*sine(a),z)
+    })
+    m.sheet(6,26,0xcfd9d2,CLOTH,150.0,{ u, t =>
+        let a = TAU*t
+        let r = 0.0300+0.0024*u+0.0008*sine(a*13.0)
+        v(r*cosine(a),r*0.93*sine(a),0.050+0.026*u)
+    })
+    // Loose cloth, blousing over the knit and hanging heavier underneath.
+    m.sheet(44,32,trim,CLOTH,100.0,{ u, t =>
+        let a = TAU*t
+        let z = 0.066+u*0.150
+        let swing = 1.7*sine(a+0.7)+0.9*sine(a*2.0+u*5.0)
+        let puff = 0.0065*sine(sat(u*5.0)*HALF_PI)*(1.0-0.5*u)
+        let r = 0.0312+0.0110*u+puff+0.0052*pleat(u*13.0+swing)*ease(u,0.02,0.16)+0.0028*pleat(u*21.0-1.3*swing+0.6)*ease(u,0.10,0.35)
+        let low = 1.0+0.16*sat(-sine(a))*ease(u,0.05,0.6)
+        v(r*cosine(a),r*0.95*sine(a)*low,z)
+    })
     move m.mesh
 }
 

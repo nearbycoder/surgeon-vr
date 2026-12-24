@@ -8,6 +8,22 @@ import {IN_HEAD} from '../bxr/host/abi.js'
 
 const levels=[.66,.79,.68,.33,.31,.28,.49,.58,.51,.29,.29,.35,.53,.46,.49,.6,.73,.73,.78,.55,.28,.19,.49,.32,.21,.45,.42,.39,.48,.74,.52,.75,.54,.44,.4,.5]
 
+// A small hard room, made of noise: a few early slaps off the walls and a short bright tail.
+function tiles(ctx) {
+  const n=Math.floor(ctx.sampleRate*.62),b=ctx.createBuffer(2,n,ctx.sampleRate)
+  for(let c=0;c<2;c++) {
+    const x=b.getChannelData(c);let low=0,seed=c?77771:31337
+    const noise=()=>{seed=seed*16807%2147483647;return seed/1073741823.5-1}
+    for(let i=0;i<n;i++) {
+      const t=i/ctx.sampleRate
+      low+=(noise()-low)*(.62-.42*t/.62)
+      x[i]=low*.028*Math.exp(-t*8.6)*Math.min(1,t/.012)
+    }
+    for(const [ms,g] of c?[[9.1,.17],[15.7,.12],[23.9,.09],[37,.05]]:[[7.4,.18],[17.3,.11],[27.1,.08],[33,.06]])x[Math.floor(ms*ctx.sampleRate/1000)]+=g
+  }
+  return b
+}
+
 export class WardAudio {
   constructor() {
     this.volume=.7
@@ -29,6 +45,16 @@ export class WardAudio {
       const cap=ctx.createDynamicsCompressor()
       cap.threshold.value=-15;cap.ratio.value=6
       bus.connect(cap).connect(ctx.destination)
+      // Three desks: what is done, what is said, and the radio. Speech presses the other two down,
+      // and a stopped heart puts them behind glass.
+      const glass=this.glass=ctx.createBiquadFilter()
+      glass.type='lowpass';glass.frequency.value=20000;glass.Q.value=.4
+      this.work=ctx.createGain();this.speech=ctx.createGain();this.band_=ctx.createGain()
+      this.work.connect(glass);this.band_.connect(glass);glass.connect(bus);this.speech.connect(bus)
+      // Tile on every side of the room, and all of it answers back.
+      const hall=ctx.createConvolver(),wet=ctx.createGain()
+      hall.normalize=false;hall.buffer=tiles(ctx);wet.gain.value=.36
+      glass.connect(hall);this.speech.connect(hall);hall.connect(wet).connect(bus)
       const load=async name=>{
         const r=await fetch(new URL('../audio/'+name+'.mp3',import.meta.url))
         if(!r.ok) throw Error('Could not load '+name)
@@ -44,7 +70,7 @@ export class WardAudio {
           g.gain.value=0
           p.panningModel='equalpower';p.refDistance=1.4;p.maxDistance=9;p.rolloffFactor=.5
           p.positionX.value=1.35;p.positionY.value=1.55;p.positionZ.value=-1.7
-          set.connect(g).connect(p).connect(bus)
+          set.connect(g).connect(p).connect(this.band_)
           set.start(0,radio[0])
           this.update()
         }),
@@ -52,7 +78,7 @@ export class WardAudio {
         load('ward').then(b=>{
           const loop=ctx.createBufferSource(),g=this.room=ctx.createGain()
           loop.buffer=b;loop.loop=true;g.gain.value=0
-          loop.connect(g).connect(bus)
+          loop.connect(g).connect(this.band_)
           loop.start()
           this.update()
         })
@@ -106,7 +132,7 @@ export class WardAudio {
       src.buffer=this.engines;src.loop=true;[src.loopStart,src.loopEnd]=motors[name]
       g.gain.value=0
       p.panningModel='equalpower';p.refDistance=.82;p.maxDistance=8;p.rolloffFactor=.56
-      src.connect(g).connect(p).connect(this.bus)
+      src.connect(g).connect(p).connect(this.work)
       src.onended=()=>{src.disconnect();g.disconnect();p.disconnect()}
       src.start(0,motors[name][0]+Math.random())
       m=this.motors[i]={name,src,g,p}
@@ -128,6 +154,13 @@ export class WardAudio {
     osc.onended=()=>{osc.disconnect();g.disconnect()}
     this.flat={osc,g}
   }
+  // Called every frame. `far` is how far away the world sounds, 0 to 1.
+  desk(far=0) {
+    if(!this.ctx) return
+    const t=this.ctx.currentTime,line=this.mouth||this.talking,down=line?.62:1
+    if(down!==this.down){this.down=down;this.work.gain.setTargetAtTime(down,t,down<1?.04:.22)}
+    if(far!==this.far){this.far=far;this.glass.frequency.setTargetAtTime(20000*Math.pow(.034,far),t,far?.35:.12)}
+  }
   // A patient's line, from the patient's mouth.
   groan(key,pos,delay=0) {
     const line=patients[key]
@@ -136,10 +169,10 @@ export class WardAudio {
     const ctx=this.ctx,at=ctx.currentTime+delay
     const source=ctx.createBufferSource(),g=ctx.createGain(),p=ctx.createPanner()
     source.buffer=this.patients
-    g.gain.value=1.25
-    p.panningModel='equalpower';p.refDistance=.9;p.maxDistance=8;p.rolloffFactor=.45
+    g.gain.value=1.4
+    p.panningModel='HRTF';p.refDistance=.9;p.maxDistance=8;p.rolloffFactor=.45
     p.positionX.value=pos[0];p.positionY.value=pos[1];p.positionZ.value=pos[2]
-    source.connect(g).connect(p).connect(this.bus)
+    source.connect(g).connect(p).connect(this.speech)
     this.voices.add(source)
     const mouth=this.mouth={source,at,line}
     source.onended=()=>{
@@ -182,8 +215,8 @@ export class WardAudio {
       p.panningModel='equalpower'
       p.refDistance=.82;p.maxDistance=8;p.rolloffFactor=.56
       p.positionX.value=pos[0];p.positionY.value=pos[1];p.positionZ.value=pos[2]
-      g.connect(p).connect(this.bus)
-    } else g.connect(this.bus)
+      g.connect(p).connect(this.work)
+    } else g.connect(this.work)
     this.voices.add(source)
     source.onended=()=>{this.voices.delete(source);source.disconnect();g.disconnect()}
     source.start(now,at,duration)
@@ -196,10 +229,10 @@ export class WardAudio {
     const ctx=this.ctx,at=ctx.currentTime+delay
     const source=ctx.createBufferSource(),g=ctx.createGain(),p=ctx.createPanner()
     source.buffer=this.nurse
-    g.gain.value=1.05
-    p.panningModel='equalpower';p.refDistance=1.1;p.maxDistance=8;p.rolloffFactor=.4
+    g.gain.value=1.12
+    p.panningModel='HRTF';p.refDistance=1.1;p.maxDistance=8;p.rolloffFactor=.4
     p.positionX.value=pos[0];p.positionY.value=pos[1];p.positionZ.value=pos[2]
-    source.connect(g).connect(p).connect(this.bus)
+    source.connect(g).connect(p).connect(this.speech)
     this.voices.add(source)
     this.talking=source
     source.onended=()=>{

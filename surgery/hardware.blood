@@ -126,7 +126,7 @@ fn Hardware.hand(k: Hardware, mut w: bxr.World, r: Round, b: Bench, i: u64, xr: 
     visible(mut w,k.jaw[i],show || lost)
     visible(mut w,k.spot[i],light)
     visible(mut w,k.needle[i],light && hand.pointer.held)
-    visible(mut w,k.shade[i],show && active && !lost)
+    visible(mut w,k.shade[i],show && active && !lost && r.opt.quality == 0)
     for j in 0..3u64 {
         visible(mut w,k.arms[3*i+j],robotic)
         visible(mut w,k.joint[3*i+j],robotic)

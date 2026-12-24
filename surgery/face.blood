@@ -19,7 +19,6 @@ struct Face {
     flat_hand: [bxr.MeshId;2]
     thumb: bxr.MeshId
     species: u32
-    skin: u32
     width: f32
     /// 0 shut, 1 open, more than that alarmed.
     lids: f32 = 0.0
@@ -62,35 +61,45 @@ fn breathing_mask() -> bxr.geo.Mesh {
 /// A patient's own hand, wrist at the origin, fingers along +Z, palm down.
 fn patient_hand(id: u32, thumb: bool, side: f32) -> bxr.geo.Mesh {
     let m = model(11)
-    let c = profile(id).skin
-    let f = if id == BODY_ROBOT { ENAMEL } else { DERMIS }
+    let skin = profile(id).skin
+    let robot = id == BODY_ROBOT
     let big: f32 = if id == BODY_BEAST { 1.32 } else { 1.0 }
-    m.ball(v(0.0,0.002,0.034).scale(big),v(0.031,0.015,0.036).scale(big),c,f)
-    m.taper(v(0.0,0.0,-0.050),v(0.0,0.0,0.012),0.027*big,0.021*big,c,f,11)
+    let c = clay(skin,0.010)
+    c.oval(v(0.0,0.001,0.036).scale(big),v(0.031,0.0135,0.034).scale(big))
+    c.oval(v(-0.019*side,-0.003,0.024).scale(big),v(0.015,0.012,0.022).scale(big))
+    c.limb(v(0.0,0.001,0.016).scale(big),v(0.0,0.0,-0.014).scale(big),0.0170*big,0.0175*big)
+    // The forearm goes back under the sheet.
+    c.limb(v(0.0,0.0,-0.014).scale(big),v(-0.004*side,-0.014,-0.112),0.0185*big,0.0275*big,0.012)
     for k in 0..4u64 {
-        let x = (k.to_f32()-1.5)*0.0148*big*side
+        let x = (k.to_f32()-1.5)*0.0152*big*side
         let long: f32 = (if k == 0 { 0.80 } else if k == 3 { 0.84 } else { 1.0 })*big*(if id == BODY_ALIEN { 1.34 } else { 1.0 })
-        let r = 0.0078*big
-        let a = v(x,0.003,0.060*big)
-        let b = if thumb { a.add(v(0.0,-0.020,0.014).scale(big)) } else { a.add(v(x*0.14,-0.003,0.027*long)) }
-        let d = if thumb { b.add(v(0.0,-0.010,-0.024).scale(big)) } else { b.add(v(x*0.10,-0.011,0.023*long)) }
-        m.ball(a,math.Vec3.splat(r*1.18),c,f)
-        m.taper(a,b,r*1.08,r,c,f)
-        m.ball(b,math.Vec3.splat(r*1.06),c,f)
-        m.taper(b,d,r,r*0.82,c,f)
-        m.ball(d,math.Vec3.splat(r*0.84),c,f)
-        if id == BODY_BEAST || id == BODY_ZOMBIE { m.taper(d,d.add(d.sub(b).normalize_or_zero().scale(0.013)),r*0.6,0.001,0x4a3a2a,ENAMEL) }
+        let r = 0.0074*big*(if id == BODY_ZOMBIE || id == BODY_WRAITH { 0.88 } else { 1.0 })
+        let a = v(x,0.004,0.062*big)
+        let b = if thumb { a.add(v(0.0,-0.020,0.014).scale(big)) } else { a.add(v(x*0.16,0.001,0.027*long)) }
+        let d = if thumb { b.add(v(0.0,-0.010,-0.024).scale(big)) } else { b.add(v(x*0.10,-0.012,0.023*long)) }
+        // Tendon, knuckle, two bones and a pad.
+        c.limb(v(x*0.45,0.0105*big,0.020*big),a.add(v(0.0,0.0036*big,0.0)),0.0030*big,0.0046*big,0.007)
+        c.oval(a.add(v(0.0,0.0012,0.0)),math.Vec3.splat(r*1.24),math.Quat.IDENTITY,0.006)
+        c.limb(a,b,r*1.08,r*0.96,0.0035)
+        c.oval(b.add(v(0.0,0.0008,0.0)),math.Vec3.splat(r*1.10),math.Quat.IDENTITY,0.003)
+        c.limb(b,d,r*0.97,r*0.80,0.0030)
+        c.dab(b.add(v(0.0,r,0.0)),math.Vec3.splat(0.011*big),if id == BODY_HUMANOID || id == BODY_BEAST { 0xa8574a } else { skin },0.55)
+        c.dab(d,math.Vec3.splat(0.013*big),if id == BODY_ZOMBIE { 0x3f4a35 } else if id == BODY_HUMANOID { 0xb9665a } else { skin },0.55)
+        let way = d.sub(b).normalize_or_zero()
+        if id == BODY_BEAST || id == BODY_ZOMBIE { m.taper(d.add(v(0.0,0.002,0.0)),d.add(way.scale(0.017)),r*0.62,0.001,0x4a3a2a,ENAMEL) }
+        else if !thumb && !robot { m.ball(d.add(way.scale(r*0.20)).add(v(0.0,r*0.62,0.0)),v(r*0.58,r*0.22,r*0.70),if id == BODY_HUMANOID { 0xe2b7a4 } else { 0xb9c4d4 },ENAMEL,rx(0.42),9) }
     }
-    let a = v(-0.024*side,0.004,0.022).scale(big)
+    let a = v(-0.024*side,0.002,0.020).scale(big)
     let b = (if thumb { v(-0.031*side,0.030,0.036) } else { v(-0.044*side,0.0,0.040) }).scale(big)
-    let d = (if thumb { v(-0.029*side,0.057,0.034) } else { v(-0.049*side,-0.005,0.060) }).scale(big)
-    m.taper(a,b,0.012*big,0.0095*big,c,f)
-    m.ball(b,math.Vec3.splat(0.0100*big),c,f)
-    m.taper(b,d,0.0095*big,0.0078*big,c,f)
-    m.ball(d,math.Vec3.splat(0.0084*big),c,f)
+    let d = (if thumb { v(-0.029*side,0.057,0.034) } else { v(-0.049*side,-0.004,0.062) }).scale(big)
+    c.limb(a,b,0.0125*big,0.0096*big,0.008)
+    c.oval(b,math.Vec3.splat(0.0104*big),math.Quat.IDENTITY,0.004)
+    c.limb(b,d,0.0092*big,0.0080*big,0.0035)
+    if thumb { m.ball(d.add(v(-0.0062*side,0.002,0.0).scale(big)),v(0.0022,0.0062,0.0050).scale(big),0xe2b7a4,ENAMEL) }
+    m.clay(mut c,0.0034*big,if robot { METAL } else { DERMIS })
     // Admission bracelet.
-    m.hoop(v(0.0,0.0,-0.018),0.0265*big,0.0042,PEARL,GRIP,rx(HALF_PI))
-    m.box(v(0.0,0.0275*big,-0.018),v(0.022,0.003,0.012),RED_INK,GRIP,0.001)
+    m.hoop(v(0.0,-0.001,-0.020),0.0215*big,0.0040,PEARL,GRIP,rx(HALF_PI),20)
+    m.box(v(0.0,0.0225*big,-0.020),v(0.022,0.003,0.012),RED_INK,GRIP,0.001)
     move m.mesh
 }
 
@@ -106,6 +115,12 @@ fn Face.new(mut w: bxr.World, pal: Palette, r: Round) -> Face {
     let brow = mesh_of(mut w,move hair)
     let open = [w.mesh(patient_hand(id,false,-1.0)),w.mesh(patient_hand(id,false,1.0))]
     let thumb = w.mesh(patient_hand(id,true,1.0))
+    let upper = model(14)
+    upper.sheet(6,14,c,if id == BODY_ROBOT { METAL } else { DERMIS },0.0,{ u, s =>
+        let a = TAU*s
+        let r = 1.0+0.22*sine(u*PI)
+        v(r*cosine(a),0.5-u,-r*sine(a))
+    })
     let glows = id == BODY_ROBOT || id == BODY_WRAITH
     Face {
         head: w.spawn(w.mesh(patient_head(r)),pal.paint,zero)
@@ -116,7 +131,7 @@ fn Face.new(mut w: bxr.World, pal: Palette, r: Round) -> Face {
         pupil: pool(mut w,orb,wet,2)
         brow: pool(mut w,brow,pal.paint,2)
         paw: pool(mut w,open[0],pal.paint,2)
-        fore: pool(mut w,pal.rod,wet,2)
+        fore: pool(mut w,mesh_of(mut w,move upper),pal.paint,2)
         lips: w.spawn(pal.ring,wet,zero)
         mouth: w.spawn(orb,wet,zero)
         tongue: w.spawn(orb,wet,zero)
@@ -124,7 +139,6 @@ fn Face.new(mut w: bxr.World, pal: Palette, r: Round) -> Face {
         flat_hand: open
         thumb
         species: id
-        skin: c
         width: head_width(id)
     }
 }
@@ -236,9 +250,9 @@ fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec
         if w.mesh_of(e).raw != mesh.raw { w.set_look(e,mesh,w.material_of(e)) }
         b.place(mut w,e,p,turn,math.Vec3.ONE)
         let elbow = v(0.262*s,-0.030,0.02)
-        let wrist = p.add(turn.mul_vec3(v(0.0,0.0,-0.045)))
+        let wrist = p.add(turn.mul_vec3(v(-0.004*s,-0.014,-0.104)))
         let bare = f.lift > 0.03 || (i == 1 && f.wake > 0.03)
         visible(mut w,f.fore[i],bare)
-        if bare { line(mut w,f.fore[i],b.world(elbow),b.world(wrist),0.0225*b.zoom); color(mut w,f.fore[i],f.skin) }
+        if bare { line(mut w,f.fore[i],b.world(elbow),b.world(wrist),0.0265*b.zoom) }
     }
 }

@@ -28,17 +28,17 @@ fn lighting(mut w: bxr.World, b: Bench, room: u32, power: f32, level: f32) {
     let (accent,_) = room_palette(room)
     let low = room >= 2
     let wash = rgb(accent)
-    let ambient: f32 = if low { 0.155 } else { 0.255 }
+    let ambient: f32 = if low { 0.135 } else { 0.205 }
     w.env = bxr.Env {
         sun_dir: v(0.53,-0.79,0.36)
-        sun_color: v(1.46,2.14,2.48).scale(power * ambient).add(v(0.25,0.033,0.044).scale(1.0-power))
+        sun_color: v(1.78,2.16,2.30).scale(power * ambient).add(v(0.25,0.033,0.044).scale(1.0-power))
         exposure: 1.03
         sky_top: v(0.24,0.38,0.55).scale(power*ambient)
         sky_horizon: v(0.22,0.34,0.38).scale(power*ambient).add(wash.scale(0.04))
         sky_ground: v(0.021,0.012,0.018).add(wash.scale(0.02))
         lamp: bxr.Lamp {
             pos: b.center.add(v(-0.096,0.724,-0.069)), reach: 2.4
-            color: v(3.12,3.6,3.85).scale((0.13+power*0.87)*(1.0+level*0.085))
+            color: v(5.5,5.25,4.75).scale((0.13+power*0.87)*(1.0+level*0.085))
         }
     }
 }
@@ -136,6 +136,7 @@ fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round, bodies: Specimens) -> T
     }
     let _ = words(mut w,pal,warning,v(0.064,2.535,-2.28),0.079,PEARL)
     let _ = words(mut w,pal,"EXIT  /  NO REFUNDS",v(0.0,2.427,2.317),0.045,PEARL,ry(PI))
+    hang_notices(mut w,pal)
     t.signs.push(words(mut w,pal,"DONOR",z,0.017,0x6bebff))
     t.signs.push(words(mut w,pal,"DISCARD",z,0.017,0xff776e))
     let button = w.mesh(bxr.geo.cylinder(1.0,1.0,20))
@@ -160,6 +161,11 @@ fn Theatre.animate(mut t: Theatre, mut w: bxr.World, b: Bench, r: Round, xr: boo
     let shaky = if r.opt.reduced { 0.0 } else { 1.0 }
     let flicker = 0.008 * sine(11.0*r.clock) * shaky
     let power = if t.dim || incident == 1 { 0.125 + flicker } else { 1.0 + flicker }
+    if xr && !r.opt.demo && r.clock < 1.1 {
+        // The lamp catches on the second try.
+        let strike = if r.opt.reduced { ease(r.clock,0.0,0.9) } else { std.f32.max(ease(r.clock,0.45,1.05),0.55*ease(r.clock,0.14,0.20)*(1.0-ease(r.clock,0.24,0.34))) }
+        power *= 0.12+0.88*strike
+    }
     lighting(mut w,b,r.chart.room,power,r.opt.perk(0))
     t.scenery(mut w,b,r,shaky)
     visible(mut w,t.gurney,!xr)

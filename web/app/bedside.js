@@ -23,6 +23,7 @@ export class Bedside{
     this.feel.step(s,now,pulse,world)
     const over=a[10]>0
     audio.tone(a[400]===1&&!over)
+    audio.desk(a[400]===1&&!over?.8:a[10]>1?.55:0)
     // Slower as they go under, faster as they come round.
     const pace=.94+Math.max(0,a[3]-74)/210+a[425]*.12-Math.max(0,34-a[0])*.006
     audio.band(over?a[10]===1?1:.0001:a[400]===1?.0001:a[400]===2?1.5:Math.min(1.45,pace),!!audio.talking||!!audio.mouth)

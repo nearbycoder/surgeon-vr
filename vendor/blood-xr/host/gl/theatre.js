@@ -61,6 +61,17 @@ vec3 orbit(highp vec3 pos, highp vec3 view) {
   return bg + ring*vec3(0.82,0.57,0.49);
 }
 
+// The six light panels in the ceiling, mirrored where they really hang.
+float ceilingIn(highp vec3 at, vec3 ray, float soft) {
+  if(ray.y<0.06)return 0.0;
+  // Small round things would sparkle, so their mirror goes dull with distance.
+  soft += min(0.5,length(fwidth(ray))*1.6);
+  highp vec2 hit = at.xz + ray.xz*((2.93-at.y)/ray.y);
+  highp float x = abs(abs(hit.x)-1.59);
+  highp float z = min(min(abs(hit.y+1.42),abs(hit.y-0.13)),abs(hit.y-1.52));
+  return (1.0-smoothstep(0.22-soft,0.23+soft,x))*(1.0-smoothstep(0.56-soft,0.57+soft,z));
+}
+
 vec3 theatre(vec3 n, vec3 v) {
   int f = int(v_finish.x);
   vec3 base = v_paint.rgb;
@@ -69,7 +80,7 @@ vec3 theatre(vec3 n, vec3 v) {
   highp vec3 light = d * inversesqrt(sq + 0.001);
   highp vec2 beam = d.xz - vec2(-0.096,-0.069);
   highp float radius = dot(beam,beam);
-  float spot = (0.14/(1.0+2.8*radius) + 0.86*(1.0 - smoothstep(0.015,0.33,radius))) /
+  float spot = (0.12/(1.0+2.8*radius) + 0.88*(1.0 - smoothstep(0.012,0.29,radius))) /
       (1.0+radius*5.6+sq*0.46);
   spot *= smoothstep(0.0,0.32,d.y);
   vec3 l = normalize(e_sun.xyz + light * (0.82 * spot));
@@ -92,18 +103,29 @@ vec3 theatre(vec3 n, vec3 v) {
   if(f == 1) { shine = 0.18; gloss = 72.0; }
   if(f == 2 || f == 9) { shine = 0.55; gloss = 154.0; }
   if(f == 4) {
-    // Surgical twill with broad creases and a fine weave. Filter at a distance.
-    highp vec2 q = v_part.xz + v_part.y * vec2(0.42,0.77);
-    float fold = sin(q.x*46.0 + 2.0*sin(q.y*18.0)) + sin(q.y*68.0 + 3.0*sin(q.x*16.0));
-    float detail = 1.0 - smoothstep(0.00035,0.0014,length(fwidth(q)));
-    base *= 0.72 + 0.127*fold + 0.085*detail*sin(q.x*3100.0)*sin(q.y*2950.0);
-    shine = 0.016;
-    ao *= 0.83 + 0.17*clamp(fold, -1.0,1.0);
+    // Surgical twill. The folds are in the mesh. This adds the small creases a cloth keeps
+    // from being packed, and a weave up close.
+    highp vec3 q = v_part*vec3(41.0,57.0,47.0);
+    highp vec3 bend = cos(q + 2.1*sin(q.zxy*0.73+1.3));
+    highp vec3 fine = cos(q.zxy*3.1 + 1.7*bend.yzx);
+    n = normalize(n + 0.115*bend + 0.060*fine);
+    reflected = reflect(-v,n);
+    float detail = 1.0 - smoothstep(0.00030,0.0012,length(fwidth(v_part)));
+    highp vec2 w = vec2(v_part.x+v_part.y*0.7,v_part.z-v_part.y*0.6)*2650.0;
+    base *= 0.94 + 0.10*detail*sin(w.x+w.y)*sin(w.x-0.5*w.y);
+    // Fibres catch light along the edge of every fold.
+    base *= 1.0 + 0.85*pow(1.0-nv,3.0);
+    ao = ao*ao*1.12;
+    shine = 0.010;
   }
   if(f == 5) {
-    shine = 0.25; gloss = 66.0;
-    highp float crease = sin(v_part.z * 355.0 + 5.0 * sin(v_part.x * 58.0) + v_part.y * 69.0);
-    base *= 0.96 + 0.058*crease;
+    // Stretched rubber: smooth, a little translucent at the edges, faintly wrinkled.
+    shine = 0.20; gloss = 58.0;
+    highp vec3 q = v_part*vec3(190.0,170.0,120.0);
+    n = normalize(n + 0.022*cos(q+1.9*sin(q.yzx*0.61)));
+    reflected = reflect(-v,n);
+    base *= 1.0+0.34*pow(1.0-nv,2.0);
+    ao = ao*ao*1.08;
   }
   if(f == 11) {
     // Soft mottling, pinprick pores and blue vessels below translucent skin.
@@ -155,7 +177,17 @@ vec3 theatre(vec3 n, vec3 v) {
     float var = grain(vec3(floor(p),0.9));
     base *= (0.90 + var * 0.17) * (0.38 + 0.62*smoothstep(0.001,0.014,rim));
     base += 0.026 * (1.0-smoothstep(0.011,0.025,rim));
-    shine = 0.16;
+    // No tile was ever laid quite flat, so each one mirrors the lights a little differently.
+    highp vec2 id = floor(p);
+    vec2 lean = vec2(grain(vec3(id,3.7)),grain(vec3(id,9.1)))-0.5;
+    vec2 bevel = (step(b.yx,b)*sign(cell-0.5)).yx*(1.0-smoothstep(0.006,0.028,rim))*0.22;
+    vec2 t = lean*0.020+bevel;
+    n = normalize(n + (abs(n.y)>0.55 ? vec3(t.x,0.0,t.y) : abs(n.z)>0.55 ? vec3(t.x,t.y,0.0) : vec3(0.0,t.y,t.x)));
+    reflected = reflect(-v,n);
+    // Years of mopping, always the same way.
+    float smear = grain(vec3(floor(v_place.xz*vec2(3.0,0.7)),2.0));
+    base *= 0.90 + 0.12*smear;
+    shine = abs(n.y)>0.55 ? 0.34 : 0.20;
     gloss = 64.0;
   }
   if(f == 7) {
@@ -167,15 +199,35 @@ vec3 theatre(vec3 n, vec3 v) {
     base = mix(base, vec3(0.35,0.001,0.006), 0.33*(1.0-smoothstep(0.02,0.08,abs(a))));
   }
   if(f == 9 || f == 5 || f == 10) {
-    highp vec3 q = v_part * (f==5 ? 128.0 : 90.0);
-    float fleck = dot(sin(q + 2.4*sin(q.zxy*2.0)),cos(q.yzx*0.84));
-    fleck += 0.4 * dot(sin(q*3.9),cos(q.yzx*4.0));
+    // A film, thin where it was wiped and dark where it gathers. It starts at the business
+    // end and works its way up.
     float stain = clamp(v_finish.y,0.0,1.0);
-    wet = smoothstep(2.25-stain*3.22,2.43-stain*3.22,fleck) * min(stain*12.0,1.0);
-    base = mix(base, vec3(0.30,0.002,0.007) * (0.86 + 0.18*fleck), wet);
-    shine = mix(shine,0.64,wet);
+    if(stain > 0.004) {
+      highp vec3 q = v_part * (f==5 ? 61.0 : 52.0);
+      highp vec3 k = q + 1.7*sin(q.zxy*1.31+0.4);
+      float broad = dot(sin(k),cos(k.yzx*0.87));
+      float small = dot(sin(q*3.7+k.yzx),cos(q.zxy*4.3));
+      float near = f==5 ? 1.35-smoothstep(0.075,0.215,v_part.z)*1.9 : 1.15-smoothstep(0.0,0.15,v_part.z)*1.45;
+      float film = near + broad*0.46 + small*0.20 - 2.05 + stain*3.3;
+      wet = smoothstep(-0.05,0.62,film);
+      float deep = smoothstep(0.35,1.5,film);
+      // Flecks beyond the edge of it.
+      float fleck = smoothstep(1.55,1.72,small+stain*0.55)*step(0.05,stain);
+      wet = max(wet,fleck*0.92);
+      base = mix(base, mix(base*vec3(0.55,0.05,0.06)+vec3(0.13,0.002,0.004), vec3(0.105,0.0012,0.0032), deep), wet);
+      n = normalize(n + 0.035*wet*sin(k.yzx*0.9));
+      reflected = reflect(-v,n);
+      shine = mix(shine,0.62,wet);
+      gloss = mix(gloss,190.0,wet);
+    }
   }
-  vec3 illum = e_sun_color.rgb*(0.015 + 0.36*max(nl,0.0)) + skyfill*0.35 + bounce;
+  vec3 illum = e_sun_color.rgb*(0.015 + 0.26*max(nl,0.0)) + skyfill*0.42 + bounce;
+  // Each row of panels washes down the wall beside it.
+  for(int k=0;k<2;k++){
+    vec2 to = vec2((k==0?-1.59:1.59)-v_place.x,2.93-v_place.y);
+    float reach = dot(to,to);
+    illum += e_sun_color.rgb*0.95*max(0.0,0.12+dot(n.xy,to)*inversesqrt(reach+0.02))/(0.75+reach*1.25);
+  }
   illum += bulbs * (0.027 + 0.76 * max(0.0,dot(n,light)));
   // A strip runs behind the observation window and each medicine rack.
   // Their broad pools of light fill the recesses between the ceiling lamps.
@@ -196,7 +248,7 @@ vec3 theatre(vec3 n, vec3 v) {
     c += vec3(0.22,0.31,0.36)*band*e_sun_color.rgb*ao;
     float bounceField = 1.0 - smoothstep(0.25,0.48,abs(v_place.x));
     c += spot*vec3(0.059,0.001,0.006)*bounceField*max(reflected.x*sign(-v_place.x),0.0);
-    float strip2 = 1.0-smoothstep(0.015,0.042,abs(abs(reflected.z)-0.65));
+    float strip2 = (1.0-smoothstep(0.015,0.042,abs(abs(reflected.z)-0.65)))*(1.0-smoothstep(0.55,1.15,length(v_place.xz-e_lamp.xz)));
     c += (strip2*0.41 + 0.08*pow(abs(reflected.x),8.0))*e_sun_color.rgb*ao;
   }
   float nh = clamp(dot(n,normalize(l+v)),0.0,1.0);
@@ -206,11 +258,21 @@ vec3 theatre(vec3 n, vec3 v) {
   vec3 spec = (e_sun_color.rgb+bulbs)*(pow(nh,gloss)*1.66 + 0.042*pow(nh,20.0));
   spec += sky(reflected.y,0.15) * (0.11 + 0.26*rim);
   spec += (top*0.11 + strip*1.43) * e_sun_color.rgb;
-  float panels = (1.0 - smoothstep(0.023,0.048,abs(abs(reflected.x)-0.315))) * smoothstep(0.72,0.87,reflected.y);
+  // Near the table the room is a studio. Further out only what is really there shows up.
+  float studio = 1.0-smoothstep(0.55,1.15,length(v_place.xz-e_lamp.xz));
+  strip *= studio; top *= 0.3+0.7*studio;
+  float panels = studio*(1.0 - smoothstep(0.023,0.048,abs(abs(reflected.x)-0.315))) * smoothstep(0.72,0.87,reflected.y);
   spec += panels*(e_sun_color.rgb + bulbs*0.66);
   if(f==11)spec*=0.56;
+  if(f==5)spec*=0.42;
   if(f==12)spec*=0.29+0.47*smoothstep(0.0,0.032,v_part.y);
   if(f==4)spec*=0.74;
+  if(shine > 0.10) c += e_sun_color.rgb*ceilingIn(v_place,reflected,mix(0.20,0.03,smoothstep(40.0,150.0,gloss)))*shine*(0.62+2.6*rim)*(1.0-0.75*studio)*ao;
+  // Anything polished or wet shows the lamp itself.
+  if(shine > 0.17 && spot > 0.02 && reflected.y > 0.12) {
+    float soft = mix(0.16,0.018,smoothstep(50.0,150.0,gloss));
+    c += e_lamp_color.rgb*bulbsIn(v_place,reflected,soft,1.0)*shine*(0.10+0.5*rim)*ao*smoothstep(0.0,0.25,spot);
+  }
   c += (shine + rim*0.04) * spec * ao;
   c += rim*vec3(0.014,0.088,0.105)*e_sun_color.g;
   return c;

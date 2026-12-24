@@ -60,8 +60,8 @@ fn lamp() -> bxr.geo.Mesh {
     m.hoop(v(0.0,-0.018,0.0),0.322,0.016,SILVER,METAL,math.Quat.IDENTITY,34)
     for i in 0..8u64 {
         let p = radial(TAU*i.to_f32()/8.0,0.211,-0.018)
-        m.drum(p,0.076,0.036,0x748d91,METAL)
-        m.drum(p.sub(v(0.0,0.021,0.0)),0.064,0.013,0xcefbff,LIGHT)
+        m.drum(p,0.076,0.036,0x748d91,METAL,math.Quat.IDENTITY,22)
+        m.drum(p.sub(v(0.0,0.021,0.0)),0.064,0.013,0xf4fbff,LIGHT,math.Quat.IDENTITY,22)
         m.hoop(p.sub(v(0.0,0.031,0.0)),0.052,0.005,PEARL,LED)
     }
     m.drum(v(0.0,-0.025,0.0),0.094,0.026,PEARL,ENAMEL)
