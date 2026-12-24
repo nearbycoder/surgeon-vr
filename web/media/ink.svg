@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="330">
+  <filter id="dust" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".36 .45" numOctaves="3" stitchTiles="stitch" seed="8" result="fine"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".07 .13" numOctaves="4" stitchTiles="stitch" seed="14" result="blotches"/>
+    <feComposite operator="arithmetic" in="fine" in2="blotches" k2=".76" k3=".24"/>
+    <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  6 0 0 0 -1.13"/>
+  </filter>
+  <path fill="white" filter="url(#dust)" d="M0 0h390v330H0z"/>
+</svg>

@@ -107,8 +107,14 @@ pub fn receiver(x: f32, z: f32) -> (u32, f32) {
     let a = std.f32.abs(x)
     let b = std.f32.abs(z)
     if a < 0.191 && b < HALF { return (CAVITY, -0.045) }
-    if a < 0.278 && b < 0.735 { return (DRAPES, -0.044) }
-    if a < 0.477 && b < 0.258 { return (PAN, -0.056) }
+    if a < 0.278 && b < 0.735 {
+        if a > 0.188 && b < 0.185 { return (DRAPES, 0.030) }
+        if z < -0.32 { return (DRAPES, 0.006) }
+        if z < 0.0 { return (DRAPES, if a < 0.13 { 0.06 } else { 0.023 }) }
+        if z < 0.30 { return (DRAPES, 0.072) }
+        return (DRAPES, 0.084)
+    }
+    if a < 0.477 && b < 0.258 { return (PAN, -0.050) }
     (FLOOR, -0.908)
 }
 

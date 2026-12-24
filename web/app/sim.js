@@ -93,7 +93,7 @@ export class Simulation {
 export class Camera {
   constructor(){
     this.target=[0,0.933,-0.545]
-    this.pitch=0.995;this.yaw=0;this.distance=1.115;this.span=0.388;this.minWidth=1.135
+    this.pitch=0.995;this.yaw=0;this.distance=1.115;this.span=0.426;this.minWidth=1.135
     this.eye=[0,0,0];this.right=[1,0,0];this.up=[0,1,0];this.back=[0,0,1]
     this.ray=[0,0,0]
     this.automatic=true
@@ -101,7 +101,7 @@ export class Camera {
   write(input,aspect,settings={}) {
     const t=this.target, y=this.yaw, p=this.pitch
     if(this.automatic) {
-      t[0]=settings.offsetX??0;t[1]=0.932+(settings.height??0);t[2]=-0.546+(settings.offsetZ??0)
+      t[0]=settings.offsetX??0;t[1]=0.932+(settings.height??0);t[2]=-0.599+(settings.offsetZ??0)
     }
     const cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p)
     const e=this.eye,r=this.right,u=this.up,b=this.back

@@ -40,6 +40,7 @@ struct Palette {
     rod: bxr.MeshId
     ring: bxr.MeshId
     plane: bxr.MeshId
+    display: bxr.MeshId
     base: bxr.MeshId
     cube: bxr.MeshId
     screw: bxr.MeshId
@@ -51,6 +52,9 @@ fn Palette.new(mut w: bxr.World) -> Palette {
     let one = math.Vec3.ONE
     let zero = math.Vec3.ZERO
     let screen_param = math.Vec4.new(1.0,0.0,0.0,0.0)
+    let display = bxr.geo.quad(1.0,1.0)
+    // Canvas rows start at the top. Only flip the screens, never the decals.
+    for i in 0..display.vertex_count() { display.verts[i*8+7] = 1.0-display.verts[i*8+7] }
     let bracket = model()
     bracket.rod(v(-0.012,0.005,0.0),v(0.012,0.005,0.0),0.0024,PEARL,METAL)
     for s in [-0.012f32,0.012] {
@@ -78,6 +82,7 @@ fn Palette.new(mut w: bxr.World) -> Palette {
         rod: w.mesh(bxr.geo.cylinder(1.0,1.0,8))
         ring: w.mesh(bxr.geo.torus(1.0,0.055,32,5))
         plane: w.mesh(bxr.geo.quad(1.0,1.0))
+        display: w.mesh(move display)
         base: w.mesh(bxr.geo.plane(1.0,1.0))
         cube: w.mesh(bxr.geo.cuboid(one))
         screw: mesh_of(mut w,move bolt)

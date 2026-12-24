@@ -1,0 +1,226 @@
+namespace surgery
+
+struct Hardware {
+    chassis: Vec<bxr.MeshId> = []
+    moving: Vec<bxr.MeshId> = []
+    shaft: Vec<bxr.Entity>
+    jaw: Vec<bxr.Entity>
+    glove: Vec<bxr.Entity> = []
+    pinch: Vec<bxr.Entity> = []
+    spot: Vec<bxr.Entity>
+    arms: Vec<bxr.Entity>
+    joint: Vec<bxr.Entity>
+    shade: Vec<bxr.Entity>
+    line: Vec<bxr.Entity>
+    needle: Vec<bxr.Entity>
+    plate: bxr.Entity
+    pad: bxr.Entity
+    stand: bxr.Entity
+    stand2: bxr.Entity
+    specimen: bxr.Entity
+    laser: Vec<bxr.Entity>
+    pal: Palette
+}
+
+fn Hardware.new(mut w: bxr.World, pal: Palette, r: Round) -> Hardware {
+    let kit = Hardware {
+        shaft: pool(mut w,pal.dot,pal.paint,2)
+        jaw: pool(mut w,pal.dot,pal.paint,2)
+        spot: pool(mut w,pal.ring,pal.ink,2)
+        arms: pool(mut w,pal.rod,pal.shine,6)
+        joint: pool(mut w,pal.dot,pal.shine,6)
+        shade: pool(mut w,pal.base,pal.shade,2)
+        line: pool(mut w,pal.rod,pal.strand,16)
+        needle: pool(mut w,pal.dot,pal.ink,2)
+        laser: pool(mut w,pal.rod,pal.ink,2)
+        plate: w.spawn(pal.base,pal.shine,v(6.0,0.8,0.0))
+        pad: w.spawn(pal.base,pal.shade,v(6.0,0.802,0.0))
+        stand: w.spawn(pal.dot,pal.paint,v(6.0,1.0,0.0))
+        stand2: w.spawn(pal.dot,pal.paint,v(6.0,1.0,0.0))
+        specimen: w.spawn(pal.dot,pal.paint,v(6.0,1.0,0.0))
+        pal
+    }
+    for i in 0..TOOL_COUNT {
+        kit.chassis.push(w.mesh(chassis(i,r.opt.uniform)))
+        kit.moving.push(w.mesh(working_end(i,r.opt.uniform)))
+    }
+    for s in [-1.0f32,1.0] {
+        kit.glove.push(w.spawn(w.mesh(glove(s,r.opt.uniform,false)),pal.paint,math.Vec3.ZERO))
+        kit.pinch.push(w.spawn(w.mesh(glove(s,r.opt.uniform,true)),pal.paint,math.Vec3.ZERO))
+    }
+    kit
+}
+
+fn fit_mesh(mut w: bxr.World, e: bxr.Entity, mesh: bxr.MeshId, mat: bxr.MaterialId) {
+    if w.mesh_of(e).raw != mesh.raw || w.material_of(e).raw != mat.raw { w.set_look(e,mesh,mat) }
+}
+
+/// The shaft is also the space for the movable end. Rotate around its
+/// individual bearing, keeping the translating end of a plunger on its axis.
+fn Hardware.assemble(k: Hardware, mut w: bxr.World, a: bxr.Entity, b: bxr.Entity, id: u32, origin: math.Vec3, q: math.Quat, scale: f32, press: f32, sec: f32, wet: f32) {
+    fit_mesh(mut w,a,k.chassis[id.to_u64()],k.pal.paint)
+    fit_mesh(mut w,b,k.moving[id.to_u64()],k.pal.paint)
+    pose(mut w,a,origin,q,math.Vec3.splat(scale))
+    let pivot = math.Vec3.ZERO
+    let offset = math.Vec3.ZERO
+    let twist = math.Quat.IDENTITY
+    let size = math.Vec3.ONE
+    match id {
+        OP_TRACE => { offset.z = (1.0-press)*0.009 }
+        OP_SNIP => { pivot.z = 0.054; twist = ry(0.354*press) }
+        OP_LIFT => { pivot.z = 0.176; twist = ry(0.134*press) }
+        OP_SPREAD => { offset.x = 0.028*press }
+        OP_SAW => { pivot.z = 0.033; twist = ry(sec*47.0) }
+        OP_DRILL => { twist = rz(sec*58.0); offset.z = 0.002*sine(sec*44.0) }
+        OP_DRAIN => { offset.z = 0.012*sine(sec*18.0) }
+        OP_STAPLE => { pivot.z = 0.151; twist = rx(-0.138*press) }
+        OP_SEW => { twist = rz(0.56*press) }
+        OP_PULSE => { offset.y = -0.005*press }
+        OP_SCAN => { offset.x = 0.022*sine(sec*13.0) }
+        OP_SCOPE => { twist = rz(sec*2.66) }
+        OP_IMPLANT => { twist = rz(sec*1.69); size.x = 1.0-press*0.41; size.y = size.x }
+        OP_LASER => { size.x = 1.0+2.22*press; size.y = size.x }
+        _ => { size.z = 1.0-press*0.53; size.x = 1.0+press*0.18; size.y = size.x }
+    }
+    let local = pivot.sub(twist.mul_vec3(pivot)).add(offset)
+    pose(mut w,b,origin.add(q.mul_vec3(local.scale(scale))),q.mul(twist),size.scale(scale))
+    w.set_param(a,wet*0.82)
+    w.set_param(b,wet)
+}
+
+fn Hardware.hand(k: Hardware, mut w: bxr.World, r: Round, b: Bench, i: u64, xr: bool, hidden: bool) {
+    let hand = r.hands[i]
+    let id = hand.tool
+    let s: f32 = if i == 0 { -1.0 } else { 1.0 }
+    let active = hand.pointer.active
+    let prim = (i == 0) == r.opt.left
+    let show = !hidden && (active || (!xr && !r.opt.demo && (prim || r.opt.mode == COOP)))
+    let lost = r.monitor.incident == 3 && prim && !r.opt.demo
+    let robotic = show && id == OP_IMPLANT && !lost
+    let line_on = show && (id == OP_DRAIN || id == OP_SCOPE || id == OP_SEW || id == OP_PULSE || id == OP_SCAN)
+    let hold = hand.cargo != NONE
+    let light = show && active && !hold && !lost
+    visible(mut w,k.glove[i],show)
+    visible(mut w,k.pinch[i],show)
+    visible(mut w,k.shaft[i],show || lost)
+    visible(mut w,k.jaw[i],show || lost)
+    visible(mut w,k.spot[i],light)
+    visible(mut w,k.needle[i],light && hand.pointer.held)
+    visible(mut w,k.shade[i],show && active && !lost)
+    for j in 0..3u64 {
+        visible(mut w,k.arms[3*i+j],robotic)
+        visible(mut w,k.joint[3*i+j],robotic)
+    }
+    for j in 0..8u64 { visible(mut w,k.line[8*i+j],line_on && !lost) }
+    if !show && !lost { return }
+    let press = sat(std.f32.max(hand.pressure,hand.jaw))
+    let tip = if active { hand.tip } else { v(s*0.288,0.095,0.137) }
+    if !hand.pointer.direct { tip.y += 0.022*(1.0-press) }
+    if hold && !hand.pointer.direct {
+        let organ = r.parts[hand.cargo.to_u64()]
+        tip = organ.pos.add(v(0.0,organ.radius*0.46,0.0))
+    }
+    let aim = if xr { hand.rot } else { hand.rot.mul(ry(0.899*s)).mul(rx(-0.38)).mul(rz(-0.1*s)) }
+    let vibration = if r.opt.reduced || (id != OP_DRILL && id != OP_SAW) { 0.0 } else { press*0.019*sine(r.clock*137.0) }
+    let twist = aim.mul(rx(vibration+press*0.035))
+    let q = b.rot.mul(twist)
+    let p = b.world(tip)
+    let size = if xr && hand.pointer.direct { 1.0 } else { b.zoom }
+    let wet = r.stains[id.to_u64()]
+    if lost {
+        k.assemble(mut w,k.shaft[i],k.jaw[i],id,v(0.391,0.021,-0.388),ry(0.78),1.0,0.0,0.0,wet)
+    } else {
+        k.assemble(mut w,k.shaft[i],k.jaw[i],id,p,q,size,press,hand.time,wet)
+    }
+    if !show { return }
+    pose(mut w,k.glove[i],p,q,math.Vec3.splat(size))
+    let pinch = v(-s*0.004*(1.0-press),0.002*(1.0-press),-0.002*(1.0-press))
+    pose(mut w,k.pinch[i],p.add(q.mul_vec3(pinch.scale(size))),q,math.Vec3.splat(size))
+    w.set_param(k.glove[i],hand.stain)
+    w.set_param(k.pinch[i],hand.stain*1.22)
+    if light {
+        let surface = sight(tip)
+        if hand.pointer.direct { surface = tip }
+        b.place(mut w,k.spot[i],surface,math.Quat.IDENTITY,math.Vec3.splat(0.0107))
+        let col: u32 = if hand.cool > 0.0 { RED_INK } else if r.opt.mode == COOP && i == 0 { 0xf9bc37 } else { 0xc9ffff }
+        color(mut w,k.spot[i],col)
+        if hand.pointer.held {
+            b.place(mut w,k.needle[i],surface,math.Quat.IDENTITY,math.Vec3.splat(0.0038))
+            color(mut w,k.needle[i],if id == OP_LASER { RED_INK } else { MINT })
+        }
+    }
+    if active {
+        let under = tip.add(twist.mul_vec3(v(0.0,0.0,0.155)))
+        under.y = if std.f32.abs(under.x) < 0.2 { 0.039 } else { -0.048 }
+        b.place(mut w,k.shade[i],under,math.Quat.IDENTITY,v(0.147,1.0,0.128))
+    }
+    if robotic {
+        let start = v(s*0.874,1.27,-0.885)
+        let end = p.add(q.mul_vec3(v(0.0,0.0,0.183*size)))
+        let points = [start,v(s*0.84,1.67,-0.578),v(0.36*s+end.x*0.49,end.y+0.21,end.z-0.144),end]
+        for j in 0..3u64 {
+            let a = k.arms[3*i+j]
+            let t = k.joint[3*i+j]
+            let width = 0.045-0.013*j.to_f32()
+            line(mut w,a,points[j],points[j+1],width)
+            pose(mut w,t,points[j],math.Quat.IDENTITY,math.Vec3.splat(width*1.62))
+            color(mut w,a,PEARL)
+            color(mut w,t,TEAL)
+        }
+    }
+    if line_on && !lost {
+        let thread = id == OP_SEW
+        let start = p.add(q.mul_vec3(v(0.0,0.0,if thread { 0.023 } else { 0.184*size })))
+        let dest = if thread {
+            if r.stitches == 0 { p.add(q.mul_vec3(v(0.019,0.0,0.188))) } else { b.world(r.seams[r.stitches.to_u64()-1]) }
+        } else { b.world(v(s*0.56,0.063,0.22)) }
+        let offset = if thread { v(-0.024*s,0.035,0.012) } else { v(0.06*s,-0.054,0.092) }
+        let last = start
+        for j in 0..8u64 {
+            let u = (j+1).to_f32()/8.0
+            let next = start.add(dest.sub(start).scale(u)).add(offset.scale(u*(1.0-u)*4.0))
+            line(mut w,k.line[8*i+j],last,next,if thread { 0.00089 } else { 0.0055 })
+            last = next
+        }
+    }
+}
+
+/// The public catalogue and hospital use the same objects and bearings as the
+/// operating room. The camera looks at this isolated bench for close-ups.
+fn Game.exhibit(g: Game, mut w: bxr.World) {
+    let mount = g.controls[37].to_u32()
+    let show = g.round.opt.demo && (mount == 1 || mount == 2)
+    let k = g.hardware
+    visible(mut w,k.plate,show)
+    visible(mut w,k.pad,show)
+    visible(mut w,k.stand,show && mount == 1)
+    visible(mut w,k.stand2,show && mount == 1)
+    visible(mut w,k.specimen,show && mount == 2)
+    if !show { return }
+    let pos = v(6.0,1.0,0.0)
+    let t = g.round.clock
+    let yaw = g.controls[39]
+    let turn = g.controls[40]
+    let grip = sat(g.controls[41])
+    let wet = sat(g.controls[42])*g.round.opt.gore*0.74
+    let root = ry(yaw).mul(rx(turn))
+    let bg = pos.sub(v(0.0,0.12,0.0))
+    w.env.lamp.pos = pos.add(v(-0.096,0.724,-0.069))
+    pose(mut w,k.plate,bg,math.Quat.IDENTITY,v(4.0,1.0,4.0))
+    color(mut w,k.plate,0x123a3f)
+    pose(mut w,k.pad,bg.add(v(0.0,0.001,0.0)),math.Quat.IDENTITY,v(0.43,1.0,0.232))
+    if mount == 1 {
+        let id = std.num.min(g.controls[38].to_u32(),TOOL_COUNT-1)
+        let q = root.mul(ry(1.36)).mul(rz(0.14))
+        let pivot = pos.sub(q.mul_vec3(v(0.0,0.0,0.11)))
+        k.assemble(mut w,k.stand,k.stand2,id,pivot,q,1.27,grip,t*grip,wet)
+    } else {
+        let index = std.num.min(g.controls[38].to_u32(),PART_COUNT-1).to_u64()
+        fit_mesh(mut w,k.specimen,g.specimens.originals[index],g.specimens.coating[index])
+        let pulse = if g.round.opt.reduced { 0.0 } else { 0.08*std.f32.exp(-std.f32.abs(t%0.89-0.22)*29.0) }
+        let s = 0.101*(1.0+pulse)
+        let size = v(s*(1.0+0.15*grip),s*(1.0-0.24*grip),s*(1.0+grip*0.09))
+        pose(mut w,k.specimen,pos,root.mul(rx(-1.21)),size)
+        w.set_color(k.specimen,if wet > 0.01 { bxr.rgba(0.77,0.58,0.91,0.95-0.52*wet) } else { 0xffff_ffff })
+    }
+}

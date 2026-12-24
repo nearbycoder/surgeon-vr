@@ -432,12 +432,17 @@ vec3 wet_light(vec3 base, vec3 n, vec3 v, float wet) {
   vec3 l = e_sun.xyz;
   float nl = dot(n, l), nv = clamp(dot(n, v), 0.0, 1.0);
   vec3 soak = smoothstep(vec3(-0.55, -0.22, -0.18), vec3(1.0), vec3(nl));
-  vec3 c = base * 0.80 * (e_sun_color.rgb * soak + mix(e_below.rgb, e_above.rgb, n.y * 0.5 + 0.5) * 1.25);
+  vec3 stage = e_sun_color.rgb + e_lamp_color.rgb * vec3(0.64,0.38,0.33);
+  vec3 c = base * 0.82 * (stage * soak + mix(e_below.rgb, e_above.rgb, n.y * 0.5 + 0.5) * 0.75);
+  c *= vec3(1.0,0.58,0.73);
+  vec3 ref = reflect(-v,n);
+  float strip = smoothstep(0.64,0.86,ref.y) * (1.0-smoothstep(0.012,0.054,abs(abs(ref.x)-0.29)));
+  c += stage*wet*strip*0.37;
   vec3 h = normalize(l + v);
   float nh = max(dot(n, h), 0.0);
   float broad = pow(nh, 42.0) * 0.55, tight = pow(nh, 420.0) * 5.5;
   float skin = 0.035 + 0.75 * pow(1.0 - nv, 5.0);
-  c += e_sun_color.rgb * (broad + tight) * wet * 0.16 * smoothstep(0.0, 0.15, nl);
+  c += stage * (broad*0.62 + tight) * wet * 0.225 * smoothstep(0.0, 0.15, nl);
   float up = 2.0 * dot(n, v) * n.y - v.y;
   c += sky(up, 0.12) * skin * wet;
   // Light from behind along the edges keeps the outline readable against the dark.
@@ -646,7 +651,7 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   float u0 = hash1(vec2(k0 + 0.5, seed)), w0 = hash1(vec2(seed + 1.7, k0 * 1.3));
   float mid = ((k0 + 0.5 + 0.36 * (w0 - 0.5)) / 13.0 - 0.5) * 6.2831853;
   vec2 way = vec2(cos(mid), sin(mid));
-  float reach = body + 0.04 + 0.44 * u0 * u0;
+  float reach = body + 0.04 + (0.16+0.32*sin(seed)*sin(seed)) * u0 * u0;
   float t = clamp(dot(o, way), 0.0, reach * grown);
   d = join(d, length(o - way * t) - mix(0.055, 0.007, t / reach), 0.075);
   d = join(d, length(o - way * reach * grown) - 0.012 - 0.026 * w0, 0.022);
@@ -677,18 +682,18 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   float lumps = gyr(vec3(p * 9.0, seed)) * 0.5;
   vec3 m = normalize(n + g / size * brim * 0.85 * sign(dot(cross(along, up), n)) + 0.07 * lumps * n.yzx);
   float dry = v_one.z;
-  vec3 c = mix(mix(vec3(0.21, 0.0016, 0.0026), vec3(0.070, 0.0004, 0.0010), thick), vec3(0.046, 0.0028, 0.0020), dry * 0.75);
+  vec3 c = mix(mix(vec3(0.21, 0.0016, 0.0026), vec3(0.096, 0.0004, 0.0010), thick), vec3(0.046, 0.0028, 0.0020), dry * 0.75);
   vec3 l = e_sun.xyz;
   vec3 h = normalize(l + v);
   float nv = clamp(dot(m, v), 0.0, 1.0), nh = max(dot(m, h), 0.0);
   float shine = 1.0 - 0.75 * dry;
-  vec3 light = c * (e_sun_color.rgb * max(dot(m, l), 0.0) + mix(e_below.rgb, e_above.rgb, m.y * 0.5 + 0.5) * 1.2);
+  vec3 light = c * ((e_sun_color.rgb + e_lamp_color.rgb*0.81) * max(dot(m, l), 0.0) + mix(e_below.rgb, e_above.rgb, m.y * 0.5 + 0.5) * 1.2);
   light += e_sun_color.rgb * shine * (0.010 * pow(nh, 40.0) + 0.38 * pow(nh, 600.0));
   light += sky(2.0 * dot(m, v) * m.y - v.y, 0.15) * (0.05 + 0.7 * pow(1.0 - nv, 5.0)) * shine;
   // Whatever is bright on the far side of it, mirrored in patches.
   vec3 over = normalize(vec3(-v.x, 0.55, -v.z) + n * 0.4);
   float glint = max(dot(normalize(m + 0.10 * lumps * n.zxy), normalize(over + v)), 0.0);
-  light += vec3(1.0, 0.82, 0.60) * shine * (0.005 * pow(glint, 30.0) + 0.34 * pow(glint, 900.0)) * (0.3 + 0.7 * thick);
+  light += vec3(1.0, 0.63, 0.63) * shine * (0.002 * pow(glint, 30.0) + 0.17 * pow(glint, 2000.0)) * (0.3 + 0.7 * thick);
   if (age < 0.0) {
     float cloud = smoothstep(1.0, 0.1, length(p) + 0.22 * gyr(vec3(p * 3.6, seed + age)));
     light = vec3(0.30, 0.004, 0.006) * (0.35 + 0.65 * e_sun_color.rgb * 0.3);

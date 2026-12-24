@@ -144,3 +144,16 @@ test "cosmetics do not change the next incident or daily seed" {
     assert a.monitor.last == b.monitor.last && a.monitor.last != 0
     assert a.fluid.total == 0 && b.fluid.total > 0
 }
+
+test "one-frame sandbox taps work even when the instrument sound just started" {
+    let r = Round.new(Options { mode:SANDBOX })
+    let stroke = Pointer { active:true,held:true,pos:r.parts[4].pos }
+    r.input(1,stroke,0.016)
+    assert r.parts[4].health < 1.0
+    assert r.fluid.total > 0
+    r.input(1,Pointer { active:true },0.016)
+    r.choose(1,OP_STAPLE)
+    r.input(1,stroke,0.016)
+    assert r.joined[4] && r.stitches == 1
+    assert r.hands[1].pressure <= 1.0
+}

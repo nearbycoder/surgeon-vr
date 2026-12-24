@@ -37,7 +37,11 @@ vec3 theatre(vec3 n, vec3 v) {
   highp vec3 d = e_lamp.xyz - v_place;
   highp float sq = dot(d,d);
   highp vec3 light = d * inversesqrt(sq + 0.001);
-  float spot = 1.0 / (1.0 + 4.5 * dot(d.xz, d.xz) + 0.28 * sq);
+  highp vec2 beam = d.xz - vec2(-0.096,-0.069);
+  highp float radius = dot(beam,beam);
+  float spot = (0.14/(1.0+2.8*radius) + 0.86*(1.0 - smoothstep(0.015,0.33,radius))) /
+      (1.0+radius*5.6+sq*0.46);
+  spot *= smoothstep(0.0,0.32,d.y);
   vec3 l = normalize(e_sun.xyz + light * (0.82 * spot));
   float nl = dot(n,l), nv = max(0.0, dot(v,n));
   vec3 reflected = reflect(-v, n);
@@ -46,19 +50,24 @@ vec3 theatre(vec3 n, vec3 v) {
   ao *= 0.58 + 0.42 * smoothstep(0.0,0.32,v_place.y);
   vec3 skyfill = mix(e_below.rgb,e_above.rgb,0.5 + 0.5*n.y);
   vec3 bulbs = e_lamp_color.rgb * spot;
-  float shine = 0.055, gloss = 32.0;
+  float shine = 0.024, gloss = 37.0;
+  // Low red service lights and cold fluorescent wall strips.
+  float spill = max(0.0,dot(n,normalize(vec3(0.81,0.32,-0.36))));
+  vec3 bounce = vec3(0.18,0.003,0.008)*spill / (1.0+pow(abs(v_place.x-0.73),2.0)*1.6);
+  bounce += vec3(0.004,0.075,0.085)*max(-n.x,0.0);
   float wet = 0.0;
   if(f == 3) return base * (1.7 + 0.55*e_sun_color.g);
   if(f == 8) return base * (0.34 + e_sun_color.g*3.5);
-  if(f == 1) { shine = 0.27; gloss = 72.0; }
-  if(f == 2 || f == 9) { shine = 0.74; gloss = 154.0; }
+  if(f == 1) { shine = 0.18; gloss = 72.0; }
+  if(f == 2 || f == 9) { shine = 0.55; gloss = 154.0; }
   if(f == 4) {
     // Surgical twill with broad creases and a fine weave. Filter at a distance.
     highp vec2 q = v_part.xz + v_part.y * vec2(0.42,0.77);
     float fold = sin(q.x*46.0 + 2.0*sin(q.y*18.0)) + sin(q.y*68.0 + 3.0*sin(q.x*16.0));
     float detail = 1.0 - smoothstep(0.00035,0.0014,length(fwidth(q)));
-    base *= 0.95 + 0.066*fold + 0.085*detail*sin(q.x*3100.0)*sin(q.y*2950.0);
-    shine = 0.022;
+    base *= 0.72 + 0.127*fold + 0.085*detail*sin(q.x*3100.0)*sin(q.y*2950.0);
+    shine = 0.016;
+    ao *= 0.83 + 0.17*clamp(fold, -1.0,1.0);
   }
   if(f == 5) { shine = 0.28; gloss = 58.0; }
   if(f == 6) {
@@ -75,12 +84,12 @@ vec3 theatre(vec3 n, vec3 v) {
     gloss = 64.0;
   }
   if(f == 7) {
-    shine = 0.38;
+    shine = 0.21;
     gloss = 102.0;
     highp vec3 q = v_part * 77.0;
     float a = dot(sin(q + 1.9 * sin(q.yzx * 0.64)), cos(q.zxy));
-    base *= 0.96 + 0.10*a;
-    base = mix(base, vec3(0.3,0.003,0.012), 0.25*(1.0-smoothstep(0.02,0.08,abs(a))));
+    base *= 0.72 + 0.145*a;
+    base = mix(base, vec3(0.35,0.001,0.006), 0.33*(1.0-smoothstep(0.02,0.08,abs(a))));
   }
   if(f == 9 || f == 5 || f == 10) {
     highp vec3 q = v_part * (f==5 ? 128.0 : 90.0);
@@ -91,18 +100,30 @@ vec3 theatre(vec3 n, vec3 v) {
     base = mix(base, vec3(0.30,0.002,0.007) * (0.86 + 0.18*fleck), wet);
     shine = mix(shine,0.64,wet);
   }
-  vec3 illum = e_sun_color.rgb*(0.075 + 0.59 * max(nl,0.0)) + skyfill*0.70;
-  illum += bulbs * (0.24 + 0.85 * max(0.0,dot(n,light)));
+  vec3 illum = e_sun_color.rgb*(0.015 + 0.36*max(nl,0.0)) + skyfill*0.35 + bounce;
+  illum += bulbs * (0.027 + 0.76 * max(0.0,dot(n,light)));
   vec3 c = base * ao * illum;
+  // A little contact falloff below the field and under the edge of a pan.
+  if(f == 7 && spot > 0.28) {
+    c *= 0.24 + 0.76*smoothstep(-0.06,0.015,0.724-d.y);
+    c.r += 0.045*pow(1.0-max(nl,0.0),2.0);
+  }
+  if(f == 2 || f == 9) {
+    c *= 0.5;
+    float band = 0.28+0.27*cos(13.4*reflected.y+4.0*reflected.x);
+    c += vec3(0.30,0.36,0.39)*band*e_sun_color.rgb;
+  }
   float nh = clamp(dot(n,normalize(l+v)),0.0,1.0);
   float rim = pow(clamp(1.0-nv,0.0,1.0),3.5);
   float top = smoothstep(0.82,0.98,reflected.y);
   float strip = (1.0-smoothstep(0.02,0.12,abs(reflected.y-0.31))) * smoothstep(0.65,0.99,abs(reflected.x));
-  vec3 spec = (e_sun_color.rgb+bulbs)*(pow(nh,gloss)*1.15 + 0.18*pow(nh,14.0));
-  spec += sky(reflected.y,0.15) * (0.35 + 0.42*rim);
-  spec += (top*0.6 + strip*0.45) * e_sun_color.rgb;
-  c += (shine + rim*0.09) * spec * ao;
-  c += rim*vec3(0.05,0.115,0.125)*e_sun_color.g;
+  vec3 spec = (e_sun_color.rgb+bulbs)*(pow(nh,gloss)*1.66 + 0.042*pow(nh,20.0));
+  spec += sky(reflected.y,0.15) * (0.11 + 0.26*rim);
+  spec += (top*0.11 + strip*1.43) * e_sun_color.rgb;
+  float panels = (1.0 - smoothstep(0.023,0.048,abs(abs(reflected.x)-0.315))) * smoothstep(0.72,0.87,reflected.y);
+  spec += panels*(e_sun_color.rgb + bulbs*0.66);
+  c += (shine + rim*0.04) * spec * ao;
+  c += rim*vec3(0.014,0.088,0.105)*e_sun_color.g;
   return c;
 }
 #endif`

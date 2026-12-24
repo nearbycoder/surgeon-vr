@@ -7,6 +7,8 @@ struct Game {
     bench: Bench = Bench {}
     theatre: Theatre
     specimens: Specimens
+    effects: Effects
+    hardware: Hardware
     controls: [f32; 64] = [0.0;64]
     page: [Pointer; 2] = [Pointer {};2]
     tracking: bxr.input.Tracker
@@ -24,10 +26,12 @@ fn new_game(mut w: bxr.World, opt: Options) -> Game {
     let pal = Palette.new(mut w)
     let theatre = Theatre.new(mut w,pal,round)
     let specimens = Specimens.new(mut w,pal,round)
+    let effects = Effects.new(mut w,pal,round.fluid.limit,round.opt.quality)
+    let hardware = Hardware.new(mut w,pal,round)
     let look = bxr.interact.Look.new(mut w)
     let locomotion = bxr.interact.Locomotion.new(mut w, look)
     locomotion.teleport.ground.push(bxr.interact.Ground {center:math.Vec3.ZERO,half:math.Vec2.new(1.96,1.88)})
-    let g = Game { round,pal,theatre,specimens,tracking:bxr.input.Tracker.new(),locomotion }
+    let g = Game { round,pal,theatre,specimens,effects,hardware,tracking:bxr.input.Tracker.new(),locomotion }
     g.controls[8] = 1.0
     g.controls[9] = 1.0
     g.controls[12] = 3.0
@@ -80,4 +84,8 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     g.round.advance(points,f.dt)
     g.theatre.animate(mut w,g.bench,g.round,g.xr)
     g.specimens.animate(mut w,g.round,g.bench)
+    g.effects.liquid(mut w,g.round,g.bench)
+    g.effects.guide(mut w,g.round,g.bench,g.controls[36] > 0.0)
+    for i in 0..2u64 { g.hardware.hand(mut w,g.round,g.bench,i,g.xr,g.controls[37] > 0.0) }
+    g.exhibit(mut w)
 }

@@ -1,0 +1,221 @@
+/// Instruments are built along +Z from their working tip. Each has a fixed
+/// chassis and a second rigid piece with a local pivot. Units are metres.
+namespace surgery
+
+fn casing(outfit: u32) -> u32 {
+    match outfit { 1 => 0x27323b, 2 => 0xffa51a, 3 => 0xd7a253, _ => 0x237778 }
+}
+
+fn rubber(outfit: u32) -> u32 {
+    match outfit { 1 => 0x293743, 2 => 0xf6a815, 3 => 0x9e0d25, _ => 0x219e9d }
+}
+
+fn Model.barrel(mut m: Model, z: f32, radius: f32, length: f32, c: u32, f: u32 = TOOL) {
+    m.drum(v(0.0,0.0,z),radius,length,c,f,rx(HALF_PI),16)
+}
+
+fn Model.handle(mut m: Model, c: u32, wide: f32 = 0.012) {
+    m.barrel(0.128,wide,0.106,c,GRIP)
+    m.barrel(0.079,wide*1.10,0.009,SILVER)
+    m.barrel(0.084,wide*1.01,0.004,NIGHT)
+    m.barrel(0.179,wide,0.006,SILVER)
+    for i in 0..5u64 {
+        m.barrel(0.092+i.to_f32()*0.006,wide*1.05,0.002,NIGHT,GRIP)
+    }
+    m.box(v(0.0,wide,0.158),v(0.006,0.002,0.019),MINT,LED)
+}
+
+fn Model.scissor(mut m: Model, s: f32, c: u32) {
+    let y = s*0.0018
+    m.taper(v(0.0,y,0.054),v(-s*0.009,y,0.0),0.005,0.0003,PEARL,TOOL)
+    m.rod(v(0.0,y,0.054),v(0.022*s,y,0.139),0.0036,SILVER,TOOL)
+    m.hoop(v(0.025*s,y,0.152),0.0177,0.0036,SILVER,TOOL)
+    m.hoop(v(0.025*s,y,0.152),0.0159,0.0032,c,GRIP)
+}
+
+fn Model.tong(mut m: Model, s: f32, c: u32) {
+    m.box(v(0.008*s,0.0,0.130),v(0.005,0.014,0.107),SILVER,TOOL,0.0019,ry(-0.123*s))
+    m.box(v(0.014*s,0.0,0.098),v(0.005,0.016,0.045),c,GRIP,0.002,ry(-0.123*s))
+    for k in 0..6u64 {
+        m.box(v((0.019-0.0006*k.to_f32())*s,0.0,0.081+k.to_f32()*0.005),v(0.002,0.015,0.002),SILVER,TOOL)
+    }
+    m.taper(v(0.014*s,0.0,0.079),v(0.022*s,0.0,0.018),0.0056,0.0028,PEARL,TOOL)
+    m.rod(v(0.022*s,0.0,0.018),v(0.012*s,0.0,0.002),0.003,SILVER,TOOL)
+    m.ball(v(0.012*s,0.0,0.002),v(0.004,0.006,0.004),NIGHT,GRIP)
+}
+
+fn chassis(id: u32, outfit: u32) -> bxr.geo.Mesh {
+    let c = casing(outfit)
+    let m = model()
+    let o = math.Vec3.ZERO
+    if id == OP_TRACE {
+        m.box(v(0.0,0.0,0.116),v(0.018,0.007,0.124),SILVER,TOOL,0.003)
+        m.box(v(0.0,0.0,0.112),v(0.014,0.009,0.064),c,GRIP,0.003)
+        for k in 0..8u64 {
+            m.box(v(0.0,0.005,0.085+0.006*k.to_f32()),v(0.014,0.002,0.0014),PEARL,TOOL,0.0,ry(0.21))
+        }
+        m.box(v(0.0,0.0,0.050),v(0.012,0.004,0.032),SILVER,TOOL)
+    } else if id == OP_SNIP {
+        m.scissor(1.0,c)
+        m.drum(v(0.0,0.0,0.054),0.006,0.010,AMBER,TOOL)
+        m.box(v(0.0,0.005,0.054),v(0.008,0.001,0.001),NIGHT)
+    } else if id == OP_LIFT {
+        m.tong(-1.0,c)
+        m.box(v(0.0,0.0,0.176),v(0.008,0.014,0.019),SILVER,TOOL,0.002)
+    } else if id == OP_SPREAD {
+        m.handle(c)
+        m.rod(v(-0.046,0.0,0.042),v(0.046,0.0,0.042),0.007,SILVER,TOOL)
+        m.rod(v(0.0,0.0,0.042),v(0.0,0.0,0.076),0.008,PEARL,TOOL)
+        m.box(v(-0.025,0.0,0.021),v(0.011,0.02,0.056),SILVER,TOOL,0.004)
+        m.box(v(-0.019,-0.013,0.003),v(0.023,0.035,0.009),PEARL,TOOL,0.003)
+        for k in 0..11u64 { m.box(v(-0.035+k.to_f32()*0.007,0.007,0.042),v(0.003,0.003,0.014),NIGHT) }
+    } else if id == OP_SAW || id == OP_DRILL {
+        m.handle(c,0.017)
+        m.barrel(0.086,0.023,0.054,PEARL)
+        m.barrel(0.068,0.0234,0.009,if id == OP_SAW { RED_INK } else { c },GRIP)
+        for i in 0..8u64 {
+            let a = i.to_f32()*0.7854
+            m.box(v(0.023*sine(a),0.023*cosine(a),0.085),v(0.006,0.003,0.02),NIGHT,GRIP,0.0,rz(-a))
+        }
+        if id == OP_SAW {
+            m.box(v(0.0,-0.006,0.049),v(0.022,0.012,0.049),SILVER,TOOL,0.005)
+            m.drum(v(0.0,0.0,0.033),0.008,0.025,AMBER,TOOL)
+        } else {
+            m.taper(v(0.0,0.0,0.066),v(0.0,0.0,0.038),0.021,0.009,SILVER,TOOL)
+        }
+    } else if id == OP_DRAIN {
+        m.handle(NIGHT,0.014)
+        m.barrel(0.059,0.010,0.040,c,GRIP)
+        m.arc(v(0.0,0.0,0.055),v(0.0,0.018,0.009),o,0.0065,PEARL,TOOL)
+        m.drum(v(0.0,0.0016,0.002),0.009,0.01,SILVER,TOOL,rx(0.64))
+        m.barrel(0.183,0.012,0.013,c,GRIP)
+    } else if id == OP_STAPLE {
+        m.box(v(0.0,-0.013,0.093),v(0.025,0.012,0.164),SILVER,TOOL,0.005)
+        m.box(v(0.0,-0.009,0.009),v(0.024,0.022,0.02),PEARL,TOOL,0.002)
+        m.box(v(0.0,0.0,0.15),v(0.032,0.037,0.052),c,GRIP,0.008)
+        for i in 0..9u64 { m.box(v(0.0,-0.006,0.031+0.008*i.to_f32()),v(0.022,0.005,0.004),PEARL,TOOL) }
+    } else if id == OP_SEW {
+        m.handle(c,0.0085)
+        m.taper(v(0.0,0.0,0.078),v(0.0,0.0,0.031),0.007,0.0029,SILVER,TOOL)
+        m.arc(v(0.0,0.0,0.032),v(-0.037,0.003,-0.006),o,0.0019,PEARL,TOOL,14)
+        m.barrel(0.149,0.014,0.037,BLACK,GRIP)
+        for i in 0..9u64 { m.barrel(0.132+0.004*i.to_f32(),0.0145,0.0029,0x509d9d,GRIP) }
+    } else if id == OP_PULSE {
+        for s in [-1.0f32,1.0] {
+            m.box(v(s*0.030,-0.009,0.021),v(0.053,0.015,0.073),SILVER,TOOL,0.006)
+            m.box(v(s*0.030,0.005,0.020),v(0.051,0.022,0.067),if s>0.0 { RED_INK } else { c },GRIP,0.009)
+            m.box(v(s*0.030,0.018,0.018),v(0.036,0.005,0.025),NIGHT)
+            m.box(v(s*0.030,0.022,0.018),v(0.021,0.002,0.004),PEARL,LED)
+        }
+        m.box(v(0.0,0.001,0.060),v(0.083,0.025,0.029),PEARL,TOOL,0.008)
+        m.handle(NIGHT,0.016)
+    } else if id == OP_SCAN {
+        m.handle(PEARL,0.016)
+        m.box(v(0.0,0.0,0.052),v(0.068,0.024,0.066),PEARL,GRIP,0.011)
+        m.box(v(0.0,0.014,0.053),v(0.054,0.004,0.038),NIGHT)
+        m.box(v(0.0,0.0,0.014),v(0.075,0.029,0.026),c,GRIP,0.009)
+        m.box(v(0.0,0.0,0.002),v(0.069,0.026,0.011),NIGHT,GRIP,0.005)
+    } else if id == OP_SCOPE {
+        m.handle(c,0.012)
+        m.arc(v(0.0,0.0,0.083),v(-0.028,0.0,0.042),v(0.0,0.0,0.011),0.005,NIGHT,GRIP,14)
+        m.barrel(0.014,0.0096,0.023,SILVER)
+        m.barrel(0.003,0.008,0.004,BLACK)
+        m.barrel(0.001,0.005,0.003,MINT,LED)
+        m.barrel(0.079,0.021,0.02,PEARL)
+    } else if id == OP_IMPLANT {
+        m.handle(PEARL,0.018)
+        m.barrel(0.073,0.022,0.031,c,GRIP)
+        m.barrel(0.058,0.023,0.007,AMBER,LED)
+        m.barrel(0.05,0.014,0.012,BLACK)
+        m.barrel(0.18,0.024,0.022,SILVER)
+    } else if id == OP_LASER {
+        m.handle(0x304558,0.014)
+        m.barrel(0.061,0.012,0.039,RED_INK,LED)
+        for i in 0..5u64 { m.barrel(0.045+0.007*i.to_f32(),0.017,0.004,SILVER) }
+        m.taper(v(0.0,0.0,0.043),v(0.0,0.0,0.028),0.012,0.006,NIGHT,TOOL)
+    } else {
+        m.barrel(0.118,0.009,0.164,0xc68a47,GRIP)
+        m.barrel(0.048,0.016,0.028,SILVER)
+        m.ball(v(0.0,0.0,0.195),v(0.015,0.015,0.018),0xa75d31,GRIP)
+    }
+    move m.mesh
+}
+
+fn working_end(id: u32, outfit: u32) -> bxr.geo.Mesh {
+    let m = model()
+    let c = casing(outfit)
+    let o = math.Vec3.ZERO
+    if id == OP_TRACE {
+        m.box(v(0.002,0.0,0.029),v(0.014,0.002,0.041),PEARL,TOOL,0.0007,ry(0.076))
+        m.box(v(-0.004,0.0007,0.028),v(0.005,0.002,0.034),SILVER,TOOL)
+        m.taper(v(0.001,0.0,0.012),v(-0.006,0.0,-0.003),0.005,0.0001,PEARL,TOOL)
+        m.box(v(0.002,0.0012,0.036),v(0.002,0.001,0.013),NIGHT)
+    } else if id == OP_SNIP {
+        m.scissor(-1.0,c)
+    } else if id == OP_LIFT {
+        m.tong(1.0,c)
+    } else if id == OP_SPREAD {
+        m.box(v(0.010,0.0,0.021),v(0.011,0.02,0.056),SILVER,TOOL,0.004)
+        m.box(v(0.004,-0.013,0.003),v(0.023,0.035,0.009),PEARL,TOOL,0.003)
+        m.drum(v(0.010,0.010,0.042),0.013,0.009,AMBER,GRIP)
+    } else if id == OP_SAW {
+        let p = v(0.0,0.004,0.033)
+        m.drum(p,0.030,0.004,PEARL,TOOL,math.Quat.IDENTITY,24)
+        for i in 0..20u64 {
+            let a = i.to_f32()*TAU/20.0
+            m.box(p.add(radial(a,0.030)),v(0.007,0.003,0.005),SILVER,TOOL,0.0,ry(-a+0.61))
+            if i%4 == 0 { m.drum(p.add(radial(a,0.018,0.002)),0.0036,0.001,NIGHT,MATTE,math.Quat.IDENTITY,7) }
+        }
+    } else if id == OP_DRILL {
+        m.barrel(0.022,0.003,0.044,PEARL)
+        let path: Vec<math.Vec3> = []
+        for i in 0..=30u64 {
+            let a = i.to_f32()*0.74
+            path.push(v(0.0032*cosine(a),0.0032*sine(a),i.to_f32()*0.0012))
+        }
+        m.pipe(path,0.0015,SILVER,TOOL,5)
+        m.barrel(0.041,0.009,0.012,NIGHT)
+    } else if id == OP_DRAIN {
+        m.barrel(0.060,0.0107,0.006,0x3dffcc,LED)
+        m.box(v(0.0,0.014,0.116),v(0.012,0.006,0.024),RED_INK,GRIP,0.003)
+    } else if id == OP_STAPLE {
+        m.box(v(0.0,0.019,0.078),v(0.031,0.016,0.152),c,GRIP,0.007)
+        m.box(v(0.0,0.010,0.021),v(0.024,0.017,0.041),SILVER,TOOL,0.004)
+        m.box(v(0.0,0.027,0.079),v(0.018,0.004,0.073),NIGHT,GRIP,0.002)
+    } else if id == OP_SEW {
+        m.arc(v(-0.014,0.0,0.014),v(-0.085,0.074,0.138),v(0.0,0.0,0.153),0.0014,NIGHT,GRIP,16)
+    } else if id == OP_PULSE {
+        m.drum(v(0.0,0.016,0.057),0.012,0.009,AMBER,LED)
+    } else if id == OP_SCAN {
+        m.box(v(0.0,0.017,0.053),v(0.002,0.002,0.032),MINT,LED)
+        for i in 0..5u64 {
+            let a = i.to_f32()*1.34
+            m.box(v(0.012*sine(a),0.017,0.038+0.006*i.to_f32()),v(0.007,0.002,0.002),0x5ae1fb,LED)
+        }
+    } else if id == OP_SCOPE {
+        m.barrel(0.072,0.023,0.013,NIGHT)
+        for i in 0..6u64 {
+            let a = i.to_f32()*TAU/6.0
+            m.box(v(0.022*sine(a),0.022*cosine(a),0.072),v(0.007,0.005,0.009),0x45ffbc,LED,0.001,rz(-a))
+        }
+    } else if id == OP_IMPLANT {
+        for j in 0..3u64 {
+            let q = rz(j.to_f32()*TAU/3.0)
+            let a = q.mul_vec3(v(0.0,0.012,0.052))
+            let b = q.mul_vec3(v(0.0,0.031,0.024))
+            let z = q.mul_vec3(v(0.0,0.016,0.001))
+            m.rod(a,b,0.006,SILVER,TOOL)
+            m.ball(b,math.Vec3.splat(0.008),AMBER,TOOL)
+            m.taper(b,z,0.006,0.002,PEARL,TOOL)
+        }
+    } else if id == OP_LASER {
+        m.barrel(0.016,0.0013,0.032,0xff1646,LED)
+        m.ball(o,v(0.003,0.003,0.003),0xffb594,LED)
+    } else {
+        m.taper(o,v(0.0,0.0,0.031),0.042,0.017,0xa71521,GRIP,20)
+        m.hoop(o,0.041,0.005,0xd61c20,GRIP,rx(HALF_PI))
+        m.barrel(0.030,0.021,0.015,0xb42028,GRIP)
+        m.barrel(0.001,0.038,0.002,0x460e12)
+    }
+    move m.mesh
+}

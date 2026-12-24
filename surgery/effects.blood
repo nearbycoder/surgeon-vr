@@ -1,0 +1,151 @@
+/// The visible portion of the fluid simulation never allocates a mesh per drop.
+/// The persistent layer uses the engine's splash shader and a separate mist pass.
+namespace surgery
+
+struct Effects {
+    drops: Vec<bxr.Entity>
+    stains: Vec<bxr.Entity>
+    strands: Vec<bxr.Entity>
+    puffs: Vec<bxr.Entity>
+    target: bxr.Entity
+    halo: bxr.Entity
+    marks: Vec<bxr.Entity>
+    paths: Vec<bxr.Entity>
+}
+
+fn Effects.new(mut w: bxr.World, pal: Palette, capacity: u64, quality: u32) -> Effects {
+    Effects {
+        drops: pool(mut w,if quality == 2 { pal.dot } else { pal.bead },pal.blood,capacity)
+        stains: pool(mut w,pal.plane,pal.splash,anatomy.STAINS)
+        strands: pool(mut w,pal.rod,pal.blood,8)
+        puffs: pool(mut w,pal.plane,pal.splash,5)
+        target: w.spawn(pal.ring,pal.ink,math.Vec3.ZERO)
+        halo: w.spawn(pal.base,pal.shadow,math.Vec3.ZERO)
+        marks: pool(mut w,pal.dot,pal.ink,12)
+        paths: pool(mut w,pal.rod,pal.ink,12)
+    }
+}
+
+fn Effects.liquid(f: Effects, mut w: bxr.World, r: Round, b: Bench) {
+    let fluid = r.fluid
+    for i in 0..f.drops.len() {
+        let e = f.drops[i]
+        let d = fluid.drops[i]
+        let live = d.life > 0.0
+        visible(mut w,e,live)
+        if live {
+            let size = d.r * 1.23
+            let len = size + std.f32.min(0.02,0.0038*d.vel.length())
+            b.place(mut w,e,d.pos,math.Quat.from_rotation_arc(math.Vec3.Y,d.vel),v(size,len,size))
+        }
+    }
+    for i in 0..f.stains.len() {
+        let e = f.stains[i]
+        let d = fluid.stains[i]
+        visible(mut w,e,d.area > 0.0)
+        if d.area <= 0.0 { continue }
+        let wall = d.surface == anatomy.WALL
+        let floor = d.surface == anatomy.FLOOR
+        let size = d.r*5.28
+        let shape = v(size*d.aspect,size,1.0)
+        let run = if wall { 0.81 } else { 0.0 }
+        let spin = ry(d.angle).mul(rx(-HALF_PI))
+        let p = d.pos
+        if floor {
+            let loc = b.world(p)
+            loc.y = 0.001
+            pose(mut w,e,loc,spin,shape)
+        } else if wall {
+            pose(mut w,e,v(p.x,b.center.y+p.y,-2.335),math.Quat.IDENTITY,shape)
+        } else {
+            if d.surface == anatomy.CAVITY {
+                let open = r.skin.spread*(1.0-r.skin.closure)
+                let side = 0.0504-1.20*p.x*p.x-p.z*p.z*0.29
+                if std.f32.abs(p.x) > 0.165*open { p.y = side + 0.001 }
+                if p.y < -0.015 { p.y = -0.013 }
+            }
+            b.place(mut w,e,p,spin,shape)
+        }
+        w.set_color(e,bxr.rgba(d.angle/TAU,run,sat(d.age/146.0),0.995))
+        w.set_param(e,d.age+0.025)
+    }
+    for i in 0..5u64 {
+        let d = fluid.drops[i]
+        let e = f.puffs[i]
+        let age = 1.9-d.life
+        let on = r.opt.quality > 0 && age < 0.22 && fluid.active > 8 && !r.opt.reduced
+        visible(mut w,e,on)
+        if on {
+            let width = 0.15+age*0.44
+            b.place(mut w,e,d.pos,rx(-0.77).mul(rz(i.to_f32())),v(width,width,1.0))
+            w.set_param(e,-0.05-age)
+            w.set_color(e,bxr.rgba(0.2*i.to_f32(),0.0,0.0,0.51*(1.0-age/0.22)))
+        }
+    }
+    // A strand tapers as a specimen stretches free, then breaks past its limit.
+    for i in 0..2u64 {
+        let hand = r.hands[i]
+        let slot = hand.cargo.to_u64()
+        let attached = slot < 9 && r.opt.gore > 0.25
+        let a = math.Vec3.ZERO
+        let z = math.Vec3.ZERO
+        if attached {
+            let part = r.parts[slot]
+            a = part.home.sub(v(0.0,0.021,0.0))
+            z = part.pos.sub(v(0.0,part.radius*0.6,0.0))
+            attached = a.sub(z).length() < 0.325 && hand.time < 2.1
+        }
+        let previous = a
+        for k in 0..4u64 {
+            let e = f.strands[i*4+k]
+            visible(mut w,e,attached)
+            if attached {
+                let u = (k+1).to_f32()*0.25
+                let p = a.add(z.sub(a).scale(u)).sub(v(0.0,0.073*u*(1.0-u),0.0))
+                let rad = 0.0028 * (1.0-sat(a.sub(z).length()*2.86)) * b.zoom
+                line(mut w,e,b.world(previous),b.world(p),rad)
+                previous = p
+            }
+        }
+    }
+}
+
+fn sight(p: math.Vec3) -> math.Vec3 {
+    v(p.x,if std.f32.abs(p.x) > 0.27 { 0.04 } else { 0.073 },p.z)
+}
+
+fn Effects.guide(f: Effects,mut w: bxr.World, r: Round, b: Bench, show: bool) {
+    let on = show && r.opt.mode != SANDBOX && !r.opt.demo && r.monitor.result == RUNNING && !r.paused
+    visible(mut w,f.target,on)
+    visible(mut w,f.halo,on)
+    let cur = r.node
+    let hold = carrying(r.target.action)
+    let pulse = if r.opt.reduced { 0.0 } else { sine(r.clock*4.8) }
+    let tint: u32 = if hold && cur > 0 { 0xffb133 } else { 0x25ffb4 }
+    if on {
+        let p = sight(r.guide())
+        let radius = (if hold { 0.056 } else { 0.024 })*(1.0+pulse*0.061)
+        b.place(mut w,f.target,p,math.Quat.IDENTITY,math.Vec3.splat(radius))
+        b.place(mut w,f.halo,p,math.Quat.IDENTITY,v(radius*3.4,1.0,radius*3.4))
+        color(mut w,f.target,tint)
+        color(mut w,f.halo,tint,0.48+pulse*0.14)
+    }
+    for i in 0..12u64 {
+        let k = i.to_u32()
+        let dot = f.marks[i]
+        let rod = f.paths[i]
+        let draw = on && k < r.route.count && k >= cur && !hold
+        visible(mut w,dot,draw)
+        visible(mut w,rod,draw && k > cur)
+        if draw {
+            let p = sight(r.route.p[i])
+            let c: u32 = if k == cur { 0xfaffec } else { 0x42cfc4 }
+            color(mut w,dot,c)
+            b.place(mut w,dot,p,math.Quat.IDENTITY,math.Vec3.splat(if k == cur { 0.006 } else { 0.0037 }))
+            if k > cur {
+                line(mut w,rod,b.world(sight(r.route.p[i-1])),b.world(p),0.00091*b.zoom)
+                color(mut w,rod,0x2e8c81)
+            }
+        }
+    }
+}

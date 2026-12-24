@@ -1,0 +1,53 @@
+namespace surgery
+
+/// Palm, wrist and three flexed fingers. The thumb and index grip are a
+/// separate mesh so the tips can close on a shaft without distorting the cuff.
+fn glove(side: f32, outfit: u32, pinch: bool) -> bxr.geo.Mesh {
+    let m = model(11)
+    let s = side
+    let c = rubber(outfit)
+    let cuff: u32 = if outfit == 1 { 0x162329 } else if outfit == 3 { 0x55202c } else { 0x075253 }
+    if !pinch {
+        m.ball(v(s*0.022,0.013,0.145),v(0.045,0.030,0.055),c,LATEX,ry(s*0.085).mul(rz(-s*0.43)),19)
+        m.ball(v(s*0.034,0.002,0.137),v(0.026,0.036,0.049),c,LATEX,rz(-s*0.32),15)
+        m.ball(v(s*0.025,0.010,0.190),v(0.039,0.031,0.041),c,LATEX)
+        m.taper(v(s*0.025,0.009,0.193),v(s*0.034,0.005,0.255),0.034,0.046,c,LATEX,15)
+        for k in 0..3u64 {
+            let a = k.to_f32()
+            m.hoop(v(s*(0.027+0.002*a),0.007,0.208+a*0.009),0.035+a*0.0014,0.0025,c,LATEX,rx(1.64-0.068*a))
+        }
+        let p = v(s*0.033,0.005,0.245)
+        m.drum(p,0.047,0.027,cuff,CLOTH,rx(1.585),16)
+        m.hoop(p.sub(v(0.0,0.0,0.010)),0.045,0.004,c,LATEX,rx(HALF_PI))
+        m.hoop(p.add(v(0.0,0.0,0.014)),0.044,0.004,cuff,CLOTH,rx(HALF_PI))
+        // Cloth below the rolled cuff, closed at the remote end.
+        m.ball(v(s*0.035,0.005,0.268),v(0.045,0.045,0.020),cuff,CLOTH)
+        m.box(v(0.033*s,0.052,0.247),v(0.019,0.003,0.019),PEARL,GRIP,0.001)
+        m.box(v(0.033*s,0.054,0.247),v(0.013,0.001,0.005),0xd72439,GRIP)
+        m.box(v(0.033*s,0.054,0.247),v(0.005,0.0012,0.013),0xd72439,GRIP)
+    } else {
+        // Thumb wraps over the near side of the shaft.
+        m.ball(v(-0.006*s,0.025,0.135),v(0.019,0.019,0.035),c,LATEX,ry(0.42*s).mul(rx(-0.12)))
+        m.ball(v(-0.018*s,0.014,0.108),v(0.013,0.014,0.026),c,LATEX,ry(-0.04*s).mul(rx(-0.53)))
+        m.hoop(v(-0.016*s,0.019,0.116),0.0134,0.0011,c,LATEX,rx(1.045))
+    }
+    for k in 0..4u64 {
+        if (k == 0) != pinch { continue }
+        let j = k.to_f32()
+        let z = 0.097 + 0.0197*j
+        let radius = 0.012 - j*0.00062
+        let a = v(0.038*s,0.016,z+0.006)
+        let b = v(0.024*s,-0.015,z-0.003)
+        let d = v(0.000*s,-0.023,z)
+        let tip = v(-0.016*s,-0.009,z+0.004)
+        m.ball(a,v(radius*1.48,radius*1.53,radius*1.13),c,LATEX)
+        m.taper(a,b,radius*1.14,radius,c,LATEX)
+        m.ball(b,math.Vec3.splat(radius*1.035),c,LATEX)
+        m.taper(b,d,radius,radius*0.96,c,LATEX)
+        m.ball(d,math.Vec3.splat(radius),c,LATEX)
+        m.rod(d,tip,radius*0.90,c,LATEX)
+        m.ball(tip,v(radius,radius*1.18,radius).scale(0.90),c,LATEX,rz(-s*0.34))
+        m.hoop(b.add(v(0.003*s,0.006,0.002)),radius*1.028,0.0011,c,LATEX,along(a,b),9)
+    }
+    move m.mesh
+}

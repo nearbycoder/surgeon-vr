@@ -1,0 +1,37 @@
+@font-face{font-family:Anton;src:url('./fonts/anton-latin-400-normal.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Space;src:url('./fonts/space-grotesk-latin-wght-normal.woff2') format('woff2');font-weight:300 700;font-display:swap}
+@font-face{font-family:Plex;src:url('./fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Barlow;src:url('./fonts/barlow-condensed-latin-700-normal.woff2') format('woff2');font-weight:700;font-display:swap}
+:root{color-scheme:dark;--bg:#070d0e;--dark:#0d1618;--stroke:#a4c9c52b;--red:#ff2a3c;--hot:#ed192c;--white:#f5f4ec;--dim:#a2b2b2;--mint:#68efc7;--amber:#ffb24c;--sans:Space,Arial,sans-serif;--cond:Barlow,Impact,sans-serif;--mono:Plex,monospace;--display:Anton,Impact,sans-serif;--edge:clamp(22px,6.6vw,138px)}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--white);font:16px/1.5 var(--sans);text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+body,h1,h2,h3,h4,p,ul,li,fieldset,figure,blockquote{margin:0;padding:0}
+input,button,textarea,select{font:inherit;color:inherit}
+button,a,input,select{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,select{cursor:pointer}
+button{background:none;border:0;padding:0}
+button:disabled{opacity:.45;cursor:default}
+a{color:inherit;text-decoration:none}
+button,a{transition:background-color .16s,border-color .16s,color .16s,box-shadow .18s,transform .18s}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+[hidden]{display:none!important}
+.icon,[data-icon]{flex:none;display:inline-flex;vertical-align:middle;align-items:center;justify-content:center}
+a:active,button:not(:disabled):active{transform:scale(.975)}
+::selection{background:var(--hot);color:white}
+.skip{position:fixed;top:-100px;left:20px;background:var(--white);color:#000;z-index:20;padding:12px}
+.skip:focus{top:12px}
+.brand{display:inline-flex;align-items:center;gap:11px;font:400 25px/1 var(--display);text-transform:uppercase;letter-spacing:.018em;white-space:nowrap}
+.brand img{width:1.49em;height:1.49em}
+.button,.plain{display:inline-flex;align-items:center;justify-content:center;gap:12px}
+.button{min-height:57px;min-width:184px;padding:12px 28px;font:700 19px/1.1 var(--cond);letter-spacing:.055em;text-transform:uppercase;border:1px solid transparent;border-radius:4px}
+.hot{color:white;background:var(--hot);border-color:#ff3547;box-shadow:0 7px 32px #fb14251f}
+.hot:hover:not(:disabled){background:#ff3143;box-shadow:0 0 30px #ff112e52}
+.glass{background:#07101173;border-color:#eafaf46b}
+.glass:hover:not(:disabled){background:#d5faff14;border-color:var(--white)}
+.buttons{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.plain{font:500 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.plain:hover,.plain:hover .icon{color:var(--red)}
+.portrait{display:block;background-image:url('./media/patients.webp');background-size:300% 200%;background-position:var(--px) var(--py);aspect-ratio:1}
+dialog{margin:auto;border:1px solid var(--stroke);color:var(--white);background:#0a1315;padding:0;max-height:91svh;overflow:auto;border-radius:6px}
+dialog::backdrop{background:#030707e8;backdrop-filter:blur(8px)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

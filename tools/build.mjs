@@ -1,4 +1,4 @@
-import { cpSync, copyFileSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { cpSync, copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { delimiter, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -17,8 +17,11 @@ export function build() {
   generate()
   mkdirSync('.build',{recursive:true})
   if (!process.argv.includes('--stage')) {
-    blood('--frozen','build','surgery','--target','wasm32-unknown-unknown','--emit','cdylib',
+    const lock = readFileSync('package.lock','utf8')
+    blood('--frozen','pkg','fetch')
+    blood('build','surgery','--target','wasm32-unknown-unknown','--emit','cdylib',
       ...(process.argv.includes('--debug') ? ['--symbols'] : []),'-o','.build/vital.wasm')
+    if (readFileSync('package.lock','utf8') !== lock) throw Error('Dependency lock changed during build')
   }
   rmSync('dist',{recursive:true,force:true})
   cpSync('web','dist',{recursive:true})

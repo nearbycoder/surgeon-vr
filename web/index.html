@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Vital Error — A Blood XR Surgery Game</title>
+  <meta name="theme-color" content="#060c0d">
+  <meta name="description" content="A darkly comic physics surgery game for WebXR, desktop and touch. Extract the impossible, flood the operating room and take over the hospital. Play free in your browser. 18+.">
+  <meta property="og:title" content="Vital Error — You're the surgeon. That's the emergency.">
+  <meta property="og:description" content="An open-source surgical disaster simulator powered by Blood XR. Play instantly in your browser. For adults.">
+  <meta property="og:image" content="https://nearbycoder.github.io/surgeon-vr/media/heart.webp">
+  <link rel="icon" href="./media/cross.svg" type="image/svg+xml">
+  <link rel="preload" href="./media/heart.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="./fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./site.css">
+  <script type="module" src="./app/site.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to main content</a>
+  <header class="mast">
+    <div class="rail">
+      <a class="brand" href="#overview" aria-label="Vital Error home"><img src="./media/cross.svg" width="42" height="42" alt="">Vital Error</a>
+      <nav aria-label="Main" id="nav">
+        <a href="#overview" aria-current="location">Overview</a>
+        <a href="#lab">Gameplay</a>
+        <a href="#cases">Patients</a>
+        <a href="#hospital">Hospital</a>
+      </nav>
+      <div class="utils">
+        <button id="sound" class="sound" aria-label="Turn sound on" aria-pressed="false"><span data-icon="mute"></span><span>Sound off</span></button>
+        <a class="source" href="https://github.com/nearbycoder/surgeon-vr" target="_blank" rel="noopener noreferrer"><span data-icon="github"></span>GitHub<span data-icon="north" data-size="16"></span></a>
+        <button class="burger" aria-expanded="false" aria-label="Toggle navigation" aria-controls="nav" data-icon="menu"></button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" id="overview" aria-labelledby="title">
+      <div class="art"></div>
+      <div class="hero-main rail">
+        <div class="hero-copy">
+          <p class="signal"><svg aria-hidden="true" width="74" height="23" viewBox="0 0 74 23"><path d="M0 12h20l4-5 5 10L35 1l6 21 5-14 4 4h24"/></svg> A Blood XR game</p>
+          <h1 id="title"><span>Vital</span> <span>Error</span></h1>
+          <p class="tagline">You’re the surgeon. That’s the emergency.</p>
+          <div class="buttons">
+            <a class="button hot" href="./play.html"><span data-icon="xr" data-size="26"></span>Play now</a>
+            <button class="button glass" id="watch"><span data-icon="video" data-size="23"></span>Watch trailer</button>
+          </div>
+          <div class="platforms">
+            <span>Meta Quest 3 / 3S</span><span>Android XR</span><span>WebXR</span>
+          </div>
+        </div>
+      </div>
+      <div class="under rail">
+        <a href="#lab" class="scroll"><span data-icon="down" data-size="17"></span>Scroll to explore</a>
+        <div class="mature"><b>18+</b><span>Graphic gore<br>Dark humor</span></div>
+      </div>
+    </section>
+    <section id="lab" class="lab chapter">
+      <div class="rail">
+        <div class="section-line"><span>01 / Inside the operating room</span><span>St. Mercy’s Hospital</span></div>
+        <div class="intro"><h2>Get your hands <em>dirty.</em></h2>
+          <p>Cut, grab, graft and stitch your way through 40 fictional operations. Manage the mess with 15 instruments, two hands and a complete disregard for your deposit.</p></div>
+        <div class="bench">
+          <div class="viewer" id="viewer">
+            <canvas aria-label="Interactive model viewer. Drag to rotate, or use the arrow keys." id="inspect" tabindex="0"></canvas>
+            <div class="view-meta"><span><i></i> Live 3D</span><span id="sample-id"></span></div>
+            <div class="view-hint"><span data-icon="rotate"></span>Drag to rotate</div>
+            <div id="boot" class="loading">Preparing the specimen…</div>
+          </div>
+          <div class="binder">
+            <div class="pages" aria-label="Preview categories">
+              <button data-page="0" aria-pressed="true">Anatomy</button><button data-page="1" aria-pressed="false">Instruments</button><button data-page="2" aria-pressed="false">Rooms</button>
+            </div>
+            <div id="sample"></div>
+            <div class="flips">
+              <button data-step="-1" aria-label="Previous model" data-icon="back"></button>
+              <select aria-label="Select a model" id="models"></select>
+              <button data-step="1" aria-label="Next model" data-icon="arrow"></button>
+            </div>
+          </div>
+        </div>
+        <div class="mode-row"><strong>12 ways to lose your license</strong><button class="plain" id="show-modes" aria-expanded="false" aria-controls="modes">See game modes <span data-icon="add"></span></button></div>
+        <div id="modes" hidden></div>
+      </div>
+    </section>
+    <section id="cases" class="patients chapter">
+      <div class="rail">
+        <div class="section-line"><span>02 / Admissions</span><span>Medical records · Confidential</span></div>
+        <div class="intro"><h2>Meet your <em>patients.</em></h2>
+          <p>Some are dying. Some are dead. At least one needs a firmware update. Pick a file to see what brought them in.</p></div>
+        <div id="lineup" role="group" aria-label="Patient records"></div>
+        <article id="file" aria-live="polite"></article>
+      </div>
+    </section>
+    <section id="hospital" class="hospital chapter">
+      <div class="rail">
+        <div class="section-line"><span>03 / Career</span><span>Now hiring · No experience required</span></div>
+        <div class="intro"><h2>Own the <em>hospital.</em></h2><p>Start as an unpaid intern. Earn a reputation, hire questionable assistants, and open your own experimental lab. Eight departments stand between you and the director’s office.</p></div>
+        <div class="wards">
+          <div id="departments"></div>
+          <aside class="advert">
+            <span>Paid hospital announcement</span>
+            <div id="ad"></div>
+            <button id="another-ad" class="plain">Next questionable offer <span data-icon="arrow"></span></button>
+          </aside>
+        </div>
+      </div>
+    </section>
+    <section class="last">
+      <div class="rail">
+        <p class="signal">No download · Free and open source</p>
+        <h2>Scrub <em>in.</em></h2>
+        <div class="buttons">
+          <a class="button hot" href="./play.html"><span data-icon="xr" data-size="25"></span>Play now</a>
+          <a class="button glass" href="https://github.com/nearbycoder/surgeon-vr"><span data-icon="github"></span>Source code</a>
+        </div>
+        <p>Play seated in a WebXR browser, with a mouse, or by touch.<br>For adults 18+. Contains graphic fictional gore and dark humor.</p>
+      </div>
+    </section>
+  </main>
+  <footer><div class="rail"><a class="brand" href="#overview"><img src="./media/cross.svg" width="32" height="32" alt="">Vital Error</a><p>Fictional arcade surgery. No medical guidance.</p><a href="https://github.com/nearbycoder/blood-xr">Built with Blood XR <span data-icon="north" data-size="16"></span></a></div></footer>
+  <dialog id="trailer" aria-label="Gameplay videos">
+    <div class="movie-bar"><button data-film="0" aria-pressed="true">Launch trailer</button><button data-film="1" aria-pressed="false">Night shift</button><button id="close-film" aria-label="Close trailer" data-icon="close"></button></div>
+    <video playsinline controls preload="none" poster="./media/heart.webp" aria-label="Vital Error gameplay trailer"></video>
+    <p id="movie-description">18+ · In-game footage · Graphic fictional gore</p>
+  </dialog>
+</body>
+</html>
