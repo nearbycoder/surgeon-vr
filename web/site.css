@@ -18,9 +18,9 @@ nav a[aria-current]::after{content:'';position:absolute;bottom:-1px;left:0;right
 .burger{display:none}
 .hero{isolation:isolate;min-height:max(720px,100svh);position:relative;display:flex;flex-direction:column;overflow:hidden;background:#020708}
 .art,.art::before,.art::after{position:absolute;inset:0}
-.art{z-index:-1;background-image:url('./media/heart.webp');background-repeat:no-repeat;background-position:50% 50%;background-size:cover}
+.art{z-index:-1;background-image:url('./media/theatre.webp');background-repeat:no-repeat;background-position:50% 42%;background-size:cover}
 .art::before,.art::after{content:''}
-.art::before{background:linear-gradient(180deg,#02070750,transparent 26%,transparent 75%,#020708ad 97%,#050a0b),linear-gradient(90deg,#01060765 0%,#01060629 39%,transparent 63%)}
+.art::before{background:linear-gradient(180deg,#02070750,transparent 26%,transparent 75%,#020708ad 97%,#050a0b),linear-gradient(90deg,#010607ed 0%,#010606c4 27%,#0106065e 45%,transparent 62%)}
 .art::after{background:radial-gradient(ellipse 75% 83% at 53% 47%,transparent 58%,#01060778)}
 .hero-main{display:flex;align-items:center;flex:1;padding:120px 0 104px}
 .hero-copy{position:relative;margin-left:1.2vw}
@@ -57,6 +57,17 @@ h2 em{color:var(--red);font-style:normal}
 .intro h2{max-width:65%}
 .intro p,.binder p,.last p:not(.signal),.wards details p{font-size:17px;line-height:1.6;color:#b3c3c1}
 .intro p{width:35%;max-width:466px}
+.handson{background:linear-gradient(#070d0e,#081113)}
+.gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(12px,1.3vw,22px)}
+.gallery figure{position:relative;overflow:hidden;border-radius:6px;border:1px solid #26383a;background:#0a1113;grid-column:span 2}
+.gallery .wide{grid-column:1/-1;display:grid;grid-template-columns:2.1fr 1fr;align-items:end}
+.gallery .wide:last-child{grid-template-columns:1fr 2.1fr}
+.gallery .wide:last-child img{order:2}
+.gallery img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
+.gallery figcaption{padding:clamp(16px,1.7vw,30px);color:#b3c3c1;font-size:16px;line-height:1.5}
+.gallery .wide figcaption{padding:clamp(18px,2.6vw,46px);font-size:18px}
+.gallery b{display:block;font:700 clamp(25px,1.9vw,34px)/1.05 var(--cond);text-transform:uppercase;color:var(--white);margin-bottom:7px}
+.gallery .wide b{font-size:clamp(32px,3.5vw,64px);line-height:.98;margin-bottom:12px}
 .lab{background:linear-gradient(145deg,#060a0b,#0c181a)}
 .bench{display:grid;grid-template-columns:1.4fr 1fr;border:1px solid #26383a;border-radius:6px;overflow:hidden}
 .viewer{position:relative;overflow:hidden;min-height:440px;background:#0a1c20;isolation:isolate}
@@ -165,6 +176,10 @@ body:has(dialog[open]){overflow:hidden}
   .advert .plain{white-space:normal;text-align:left}
 }
 @media(max-width:790px){
+  .gallery .wide,.gallery .wide:last-child{display:block}
+  .gallery .wide figcaption{padding:18px;font-size:16px}
+  .gallery .wide b{font-size:30px;margin-bottom:7px}
+  .gallery figcaption{font-size:15px}
   .burger{display:flex;min-width:24px;min-height:36px}
   .burger svg{width:25px;height:25px}
   .mast nav{display:none}
@@ -228,7 +243,8 @@ body:has(dialog[open]){overflow:hidden}
   .pages{justify-content:space-between;gap:12px}
   .mode-row{gap:14px}.mode-row strong{font-size:19px;line-height:1.1}
   .mode-row button{font-size:10px;gap:5px}
-  #modes,#file{grid-template-columns:1fr}
+  #modes,#file,.gallery{grid-template-columns:1fr}
+  .gallery figure{grid-column:auto}
   #lineup{gap:5px}#lineup button small{font-size:9px}
   #file{padding:26px 0}
   #file h3{font-size:37px}

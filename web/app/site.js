@@ -42,8 +42,10 @@ $('#sound').onclick=()=>{
 const player=$('#trailer'),video=$('video')
 function trailer(id){
   for(const btn of $$('[data-film]'))btn.setAttribute('aria-pressed',+btn.dataset.film===id)
-  video.src='./media/'+['launch','night-shift'][id]+'.mp4'
-  video.setAttribute('aria-label',id?'Night shift teaser':'Vital Error launch trailer')
+  const name='./media/'+['trailer','uncut'][id]
+  video.src=name+'.mp4'
+  $('track').src=name+'.vtt'
+  video.setAttribute('aria-label',id?'One whole operation, uncut':'Vital Error trailer')
   video.play().catch(()=>{})
 }
 $('#watch').onclick=()=>{

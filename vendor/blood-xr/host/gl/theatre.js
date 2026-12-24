@@ -15,7 +15,8 @@ export const paintVertex = `
   v_paint = vec4(base * base, fract(a_uv.y) * 1.01);
   v_finish = vec2(floor(a_uv.y), i_scale.w);
   v_place = world;
-  v_part = local;
+  // Finger bones are one unit wide until they are placed, so measure rubber at its real size.
+  v_part = v_finish.x == 5.0 && i_scale.x < 0.2 ? local * i_scale.xyz : local;
 #endif`
 
 export const theatreFragment = `
@@ -261,10 +262,10 @@ vec3 theatre(vec3 n, vec3 v) {
   // Near the table the room is a studio. Further out only what is really there shows up.
   float studio = 1.0-smoothstep(0.55,1.15,length(v_place.xz-e_lamp.xz));
   strip *= studio; top *= 0.3+0.7*studio;
-  float panels = studio*(1.0 - smoothstep(0.023,0.048,abs(abs(reflected.x)-0.315))) * smoothstep(0.72,0.87,reflected.y);
+  float panels = studio*(1.0 - smoothstep(0.023,f==5?0.21:0.048,abs(abs(reflected.x)-0.315))) * smoothstep(0.72,0.87,reflected.y);
   spec += panels*(e_sun_color.rgb + bulbs*0.66);
   if(f==11)spec*=0.56;
-  if(f==5)spec*=0.42;
+  if(f==5)spec*=0.34;
   if(f==12)spec*=0.29+0.47*smoothstep(0.0,0.032,v_part.y);
   if(f==4)spec*=0.74;
   if(shine > 0.10) c += e_sun_color.rgb*ceilingIn(v_place,reflected,mix(0.20,0.03,smoothstep(40.0,150.0,gloss)))*shine*(0.62+2.6*rim)*(1.0-0.75*studio)*ao;

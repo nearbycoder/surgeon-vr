@@ -14,6 +14,15 @@ test('hospital website, live models, records, ads and direct play links',async t
   assert.ok(await widthOk(p))
   assert.equal(await p.locator('h1').innerText().then(s=>s.toLowerCase().replace(/\s/g,'')),'vitalerror')
   assert.ok((await p.locator('.hero a.button').first().getAttribute('href')).includes('play.html'))
+  // Both films and their captions have to be there when somebody asks for them.
+  await p.locator('#watch').click()
+  for(const film of ['0','1']){
+    await p.locator(`[data-film="${film}"]`).click()
+    const files=await p.evaluate(()=>Promise.all([document.querySelector('video').src,document.querySelector('track').src].map(async u=>{
+      const r=await fetch(u,{headers:{range:'bytes=0-15'}});return [r.ok,(await r.text()).length>8]})))
+    assert.deepEqual(files,[[true,true],[true,true]])
+  }
+  await p.locator('#close-film').click()
   await p.getByRole('link',{name:'Gameplay'}).click()
   await p.waitForFunction(()=>document.querySelector('#boot').hidden)
   await p.locator('#try').click()

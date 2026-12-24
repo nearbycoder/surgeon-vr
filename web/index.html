@@ -5,12 +5,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Vital Error — A Blood XR Surgery Game</title>
   <meta name="theme-color" content="#060c0d">
-  <meta name="description" content="A darkly comic physics surgery game for WebXR, desktop and touch. Extract the impossible, flood the operating room and take over the hospital. Play free in your browser. 18+.">
+  <meta name="description" content="A darkly comic surgery game you play with your own two hands, in a VR headset or straight from a browser. Forty patients, one nurse who has seen worse. Free. 18+.">
   <meta property="og:title" content="Vital Error — You're the surgeon. That's the emergency.">
-  <meta property="og:description" content="An open-source surgical disaster simulator powered by Blood XR. Play instantly in your browser. For adults.">
-  <meta property="og:image" content="https://nearbycoder.github.io/surgeon-vr/media/heart.webp">
+  <meta property="og:description" content="A darkly comic surgery game for VR headsets and browsers. Forty patients, two hands, no refunds. Free and open source. For adults.">
+  <meta property="og:image" content="https://nearbycoder.github.io/surgeon-vr/media/cover.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://nearbycoder.github.io/surgeon-vr/">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./media/cross.svg" type="image/svg+xml">
-  <link rel="preload" href="./media/heart.webp" as="image" fetchpriority="high">
+  <link rel="preload" href="./media/theatre.webp" as="image" fetchpriority="high">
   <link rel="preload" href="./fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./base.css">
   <link rel="stylesheet" href="./site.css">
@@ -23,6 +27,7 @@
       <a class="brand" href="#overview" aria-label="Vital Error home"><img src="./media/cross.svg" width="42" height="42" alt="">Vital Error</a>
       <nav aria-label="Main" id="nav">
         <a href="#overview" aria-current="location">Overview</a>
+        <a href="#hands">In VR</a>
         <a href="#lab">Gameplay</a>
         <a href="#cases">Patients</a>
         <a href="#hospital">Hospital</a>
@@ -52,15 +57,30 @@
         </div>
       </div>
       <div class="under rail">
-        <a href="#lab" class="scroll"><span data-icon="down" data-size="17"></span>Scroll to explore</a>
+        <a href="#hands" class="scroll"><span data-icon="down" data-size="17"></span>Scroll to explore</a>
         <div class="mature"><b>18+</b><span>Graphic gore<br>Dark humor</span></div>
+      </div>
+    </section>
+    <section id="hands" class="handson chapter">
+      <div class="rail">
+        <div class="section-line"><span>01 / In the headset</span><span>Every picture here is the game</span></div>
+        <div class="intro"><h2>Both hands, <em>please.</em></h2>
+          <p>Cut, pull, plug and pound with controllers or your own bare fingers. A scrub nurse on a ceiling arm holds out the next tool and tells you what to do with it. The only menu is the one you ask for.</p></div>
+        <div class="gallery">
+          <figure class="wide"><img src="./media/shot-artery.webp" width="1280" height="720" loading="lazy" alt="Three jets of blood spray up from an open chest with a goldfish in it. An arrow says: finger here."><figcaption><b>Plug it</b>Nick an artery and it sprays until you put a finger on it.</figcaption></figure>
+          <figure><img src="./media/shot-pull.webp" width="1280" height="720" loading="lazy" alt="Two gloved hands grip either side of a long cut while ghostly guide hands show the pull."><figcaption><b>Learn by doing</b>Orientation takes eighteen small lessons and one duck. Ghost hands show each move.</figcaption></figure>
+          <figure><img src="./media/shot-flatline.webp" width="1280" height="720" loading="lazy" alt="Two fists above an alien patient’s chest. A red countdown says twelve."><figcaption><b>Bring them back</b>Flatline? Make a fist and hit the chest. The nurse says it is allowed.</figcaption></figure>
+          <figure><img src="./media/shot-ghost.webp" width="1280" height="720" loading="lazy" alt="A cartoon ghost in a nurse’s cap throws organs around above the patient."><figcaption><b>Slap a ghost</b>Runaway organs, blackouts and accountants all have an answer you can do with a hand.</figcaption></figure>
+          <figure><img src="./media/shot-teeth.webp" width="1280" height="720" loading="lazy" alt="Eyes and teeth inside an alien patient, with a gloved hand reaching in."><figcaption><b>They talk back</b>Six kinds of patient, each with a face, a voice and an opinion about you.</figcaption></figure>
+          <figure class="wide"><img src="./media/shot-customs.webp" width="1280" height="720" loading="lazy" alt="The customs ward, seen from beside the table: a ringed planet through a round window, surgical lamps and the nurse."><figcaption><b>Get up and walk about</b>Six operating rooms to wander with a stick or a hand sign. Seated or standing, the table comes to your height and your reach.</figcaption></figure>
+        </div>
       </div>
     </section>
     <section id="lab" class="lab chapter">
       <div class="rail">
-        <div class="section-line"><span>01 / Inside the operating room</span><span>St. Mercy’s Hospital</span></div>
+        <div class="section-line"><span>02 / Inside the operating room</span><span>St. Mercy’s Hospital</span></div>
         <div class="intro"><h2>Get your hands <em>dirty.</em></h2>
-          <p>Cut, grab, graft and stitch your way through 40 fictional operations. Manage the mess with 15 instruments, two hands and a complete disregard for your deposit.</p></div>
+          <p>Forty fictional operations, 15 instruments that each pull, buzz and kick in their own way, and a complete disregard for your deposit. Turn the gore down, or off, whenever you like.</p></div>
         <div class="bench">
           <div class="viewer" id="viewer">
             <canvas aria-label="Interactive model viewer. Drag to rotate, or use the arrow keys." id="inspect" tabindex="0"></canvas>
@@ -86,7 +106,7 @@
     </section>
     <section id="cases" class="patients chapter">
       <div class="rail">
-        <div class="section-line"><span>02 / Admissions</span><span>Medical records · Confidential</span></div>
+        <div class="section-line"><span>03 / Admissions</span><span>Medical records · Confidential</span></div>
         <div class="intro"><h2>Meet your <em>patients.</em></h2>
           <p>Some are dying. Some are dead. At least one needs a firmware update. Pick a file to see what brought them in.</p></div>
         <div id="lineup" role="group" aria-label="Patient records"></div>
@@ -95,7 +115,7 @@
     </section>
     <section id="hospital" class="hospital chapter">
       <div class="rail">
-        <div class="section-line"><span>03 / Career</span><span>Now hiring · No experience required</span></div>
+        <div class="section-line"><span>04 / Career</span><span>Now hiring · No experience required</span></div>
         <div class="intro"><h2>Own the <em>hospital.</em></h2><p>Start as an unpaid intern. Earn a reputation, hire questionable assistants, and open your own experimental lab. Eight departments stand between you and the director’s office.</p></div>
         <div class="wards">
           <div id="departments"></div>
@@ -115,15 +135,15 @@
           <a class="button hot" href="./play.html"><span data-icon="xr" data-size="25"></span>Play now</a>
           <a class="button glass" href="https://github.com/nearbycoder/surgeon-vr"><span data-icon="github"></span>Source code</a>
         </div>
-        <p>Play seated in a WebXR browser, with a mouse, or by touch.<br>For adults 18+. Contains graphic fictional gore and dark humor.</p>
+        <p>Play seated or standing in a WebXR browser, with a mouse, or by touch.<br>Built for Quest 3 and Android XR. Tested so far in emulated headsets, not on a physical one.<br>For adults 18+. Contains graphic fictional gore and dark humor.</p>
       </div>
     </section>
   </main>
   <footer><div class="rail"><a class="brand" href="#overview"><img src="./media/cross.svg" width="32" height="32" alt="">Vital Error</a><p>Fictional arcade surgery. No medical guidance.</p><a href="https://github.com/nearbycoder/blood-xr">Built with Blood XR <span data-icon="north" data-size="16"></span></a></div></footer>
   <dialog id="trailer" aria-label="Gameplay videos">
-    <div class="movie-bar"><button data-film="0" aria-pressed="true">Launch trailer</button><button data-film="1" aria-pressed="false">Night shift</button><button id="close-film" aria-label="Close trailer" data-icon="close"></button></div>
-    <video playsinline controls preload="none" poster="./media/heart.webp" aria-label="Vital Error gameplay trailer"></video>
-    <p id="movie-description">18+ · In-game footage · Graphic fictional gore</p>
+    <div class="movie-bar"><button data-film="0" aria-pressed="true">Trailer</button><button data-film="1" aria-pressed="false">One patient, uncut</button><button id="close-film" aria-label="Close trailer" data-icon="close"></button></div>
+    <video playsinline controls preload="none" poster="./media/theatre.webp" aria-label="Vital Error trailer"><track kind="captions" srclang="en" label="English"></video>
+    <p id="movie-description">18+ · Recorded in the game · Graphic fictional gore</p>
   </dialog>
 </body>
 </html>
