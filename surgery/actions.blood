@@ -88,7 +88,7 @@ pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool
     let a = r.target.action
     let p = hand.tip
     let goal = r.guide()
-    let tol = tolerance(a,r.opt)
+    let tol = tolerance(a,r.opt) * (if hand.pointer.steady { 1.15 } else { 1.0 })
     let at = near(p,goal,tol) || near(hand.pointer.pos,goal,tol*0.94)
     if carrying(a) {
         if r.path_owner != NONE && r.path_owner != h { return true }
@@ -171,6 +171,9 @@ pub fn Round.vacuum(mut r: Round, h: u32, dt: f32) {
     let p = hand.tip
     let take = r.fluid.vacuum(p,dt,0.096)
     r.reservoir = sat(r.reservoir + take * 8.0)
+    if std.f32.abs(p.x) < 0.455 && std.f32.abs(p.z) < 0.26 {
+        r.monitor.spill = std.f32.max(0.0,r.monitor.spill-dt*2.3)
+    }
     if gap(p,r.location) < 0.14 { r.monitor.leak = std.f32.max(0.0,r.monitor.leak-dt*0.68) }
     if r.monitor.incident == 7 && hand.time > 0.54 { r.monitor.resolve(); r.tell(8) }
     if hand.delay <= 0.0 {

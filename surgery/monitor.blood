@@ -58,6 +58,7 @@ pub struct Monitor {
     pub incident: u32 = 0
     pub last: u32 = 0
     pub event_time: f32 = 0.0
+    pub spill: f32 = 0.0
     pub until: f32 = 32.0
     pub events: u32 = 0
     pub saves: u32 = 0
@@ -162,7 +163,7 @@ pub fn Monitor.incite(mut m: Monitor, id: u32, opt: Options) {
     m.last = id
     m.events += 1
     m.event_time = if opt.mode == CHAOS { 6.5 } else { 11.0 }
-    m.event_time *= 1.0 - opt.perk(7) * 0.17
+    if opt.mode == CAREER { m.event_time *= 1.0 - opt.perk(7) * 0.26 }
     if id == 10 { m.oxygen = std.f32.max(20.0, m.oxygen - 18.0) }
     if id == 6 { m.leak = std.f32.min(3.0, m.leak + 0.62) }
     m.stress = std.f32.min(1.0, m.stress + 0.38)
@@ -172,6 +173,9 @@ pub fn Monitor.events_step(mut m: Monitor, opt: Options, dt: f32, mut dice: anat
     if m.incident > 0 {
         m.event_time -= dt
         if m.event_time <= 0.0 {
+            // The porter clears neglected calls automatically. A shorter wait
+            // should never shorten the time before a penalty.
+            if opt.mode == CAREER && opt.perk(7) > 0.0 { m.resolve(); return }
             m.failed_events += 1
             m.hurt(if m.incident == 8 { 1.0 } else { 4.0 })
             m.incident = 0
@@ -211,6 +215,8 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
     m.pressure = std.f32.max(1.0, 21.0 + m.blood * 0.94 + panic * 24.0 + (1.0 - m.phase) * 4.0)
     m.leak = std.f32.max(0.0, m.leak - dt * 0.038)
     let loss = (m.leak + exposure * 0.088) * (1.0 - 0.12 * opt.perk(1))
+    // Track untreated spill separately from the player's visual effects.
+    m.spill = std.f32.min(9.0,m.spill + loss * dt * 0.31)
     m.blood = std.f32.max(0.0, m.blood - loss * dt * m.risk)
     m.sleep = std.f32.max(0.0, m.sleep - (0.62 + panic*0.32) * dt * m.risk)
     m.oxygen = std.f32.max(0.0, m.oxygen - (0.47 + m.leak*0.25 + panic*0.36) * dt * m.risk)
@@ -232,13 +238,13 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
     if m.blood <= 0.0 { m.result = EMPTY }
 }
 
-pub fn Monitor.discharge(mut m: Monitor, c: Chart, opt: Options, mess: u64) {
+pub fn Monitor.discharge(mut m: Monitor, c: Chart, opt: Options) {
     if m.result != RUNNING { return }
     m.result = RECOVERED
     let penalty = m.mistakes.to_f32() * 3.0 + m.failed_events.to_f32() * 4.0
     let health = m.blood * 0.61 + m.oxygen * 0.24 + m.sleep * 0.15
     m.recovery = std.f32.clamp(health + 7.0, 1.0, 100.0).to_u32()
-    m.satisfaction = std.f32.clamp(106.0 - penalty - (100.0-health)*0.26 - mess.to_f32()*0.022, 1.0, 100.0).to_u32()
+    m.satisfaction = std.f32.clamp(106.0 - penalty - (100.0-health)*0.26 - m.spill, 1.0, 100.0).to_u32()
     let value = (m.satisfaction + m.recovery) / 2
     m.grade = if value >= 89 { 3 } else if value >= 67 { 2 } else { 1 }
     let speed = std.f32.max(0.0, c.count.to_f32()*18.0 - m.elapsed)

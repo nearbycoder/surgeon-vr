@@ -3,11 +3,8 @@
 import { Experience, compile } from '../bxr/host/core.js'
 import * as abi from '../bxr/host/abi.js'
 
-export const defaults = {
-  gore:1.18,quality:1,precision:1.08,auto:true,left:false,reduced:false,volume:0.7,difficulty:1,
-  height:0,yaw:0,reach:1,zoom:1,offsetX:0,offsetZ:0,movement:3,turn:0,direct:false,
-  guide:true,performance:false,view:0,pitch:0.995
-}
+import {defaults} from "./defaults.js"
+export {defaults}
 export const STAT=Object.freeze(Object.fromEntries((
   'blood oxygen sleep bpm pressure phase leak elapsed timer timed result incident eventTime bags airWait gasWait '+
   'progress length action slot item node nodes meter message ttl mistakes score stars satisfaction recovery '+
@@ -53,7 +50,7 @@ export class Simulation {
     a[10]=p.offsetX;a[11]=p.offsetZ;a[12]=p.movement;a[13]=p.turn
     a[15]=p.precision;a[16]=Number(p.auto);a[17]=Number(p.direct)
     a[18]=p.gore;a[19]=Number(p.reduced)
-    a[36]=Number(p.guide)
+    a[36]=Number(p.guide);a[43]=Number(p.left)
   }
   read() {
     this.x.e.ve_report(this.x.h,this.base+256,384)
@@ -84,6 +81,9 @@ export class Simulation {
     this.read()
   }
   flat(seconds,dt,aspect=1.6) {
+    const a=this.state,carrying=[2,12,15,16].includes(a[18])||this.options.mode===2
+    this.camera.minWidth=carrying&&!this.options.demo?Math.max(1.135,1.02*this.settings.zoom):this.camera.minWidth
+    if(!carrying&&!this.options.demo)this.camera.minWidth=1.135
     this.camera.write(this.x.input,aspect,this.settings)
     this.frame(seconds,dt)
   }

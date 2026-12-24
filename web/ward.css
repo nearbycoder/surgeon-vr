@@ -1,0 +1,277 @@
+body{background:#070d0e}
+html{scrollbar-color:#3b5050 #071012;scrollbar-width:thin}
+#lobby{min-height:100svh;background:radial-gradient(ellipse at 66% 45%,#16323647,transparent 68%),linear-gradient(135deg,#0a1516,#071011 43%,#060b0c)}
+#lobby:before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(#87cab705 1px,transparent 1px),linear-gradient(90deg,#87cab705 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(110deg,transparent,black 56%,transparent)}
+.intake-head,.intake-head nav,.intake-head nav button,.account,#wallet,#wallet span,.square,.mode-head,.overline,.fineprint,.admit-actions,.photo-id,.photo-id span,.choose-file,.hospital-numbers,.purchases article,.files-header,.stars,#sheet>header,.sheet-actions{display:flex;align-items:center}
+.intake-head,.mode-head,.overline,.fineprint,.admit-actions,.photo-id,.choose-file,.hospital-numbers,.purchases article,.files-header,#sheet>header,.sheet-actions{justify-content:space-between}
+.intake-head{position:relative;padding:0 clamp(25px,5vw,110px);border-bottom:1px solid var(--stroke);background:#060c0ed9;min-height:76px;gap:28px}
+.intake-head nav{align-self:stretch;gap:28px}
+.intake-head nav button{position:relative;gap:9px;color:var(--dim);font-weight:550;font-size:15px;align-self:stretch}
+.intake-head nav button[aria-pressed=true]{color:white}
+.intake-head nav button[aria-pressed=true] svg{color:var(--red)}
+.intake-head nav button[aria-pressed=true]::after{content:'';height:2px;background:var(--red);position:absolute;bottom:-1px;left:0;right:0}
+.account{gap:26px}
+#wallet{font:500 13px var(--mono);gap:19px}
+#wallet span{gap:6px;color:#ffcc75}
+#wallet i{font-style:normal}
+#wallet span:first-child{color:var(--mint)}
+.square{flex:none;width:40px;height:40px;align-items:center;justify-content:center;background:#122023;border:1px solid var(--stroke);border-radius:4px}
+.square:hover:not(:disabled),.square[aria-pressed=true]{background:#223638;color:var(--mint);border-color:#7ba9a764}
+.lobby-body{position:relative;max-width:1260px;width:90%;margin:auto;padding-top:clamp(27px,5.4vh,86px)}
+#admissions{display:grid;grid-template-columns:minmax(222px,.28fr) 1fr;gap:clamp(38px,5vw,92px)}
+.shift-list{border-right:1px solid var(--stroke);padding-right:clamp(22px,2vw,37px)}
+.overline,.required b,.photo-id,.patient-bio span,.best,.pick>span,.hospital-numbers span,.files-header span,.shop-note,.fineprint,#loading p{font:500 11px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:#98acae}
+.shift-list>.overline{padding:6px 0 15px}
+#shifts{display:grid;gap:4px}
+#shifts button,.categories button{display:flex;align-items:center;text-align:left;padding:12px;gap:12px;border:1px solid transparent;color:#b5c5c6;font-size:14px;font-weight:550;line-height:1.24;border-radius:4px}
+#shifts .icon{color:#8aa3a3}
+#shifts .icon:last-child{margin-left:auto;display:none}
+#shifts button:hover,.categories button:hover{background:#112023;color:white}
+#shifts [aria-pressed=true],.categories [aria-pressed=true]{background:#ee293717;border-color:#ef344354;color:white}
+#shifts [aria-pressed=true] .icon{color:var(--red)}
+#shifts [aria-pressed=true] .icon:last-child{display:block}
+#shift{display:none}
+.mode-head{align-items:end;gap:14px}
+.mode-head .overline,#sheet>header .overline{color:var(--red);margin-bottom:12px}
+.mode-head h1,#sheet h2,#loading h2{font:400 clamp(48px,5.4vw,90px)/1.08 var(--display);letter-spacing:-.01em;text-transform:uppercase}
+.glass.compact{min-width:unset;min-height:40px;padding:10px 15px;font-size:16px;white-space:nowrap;gap:8px}
+.mode-intro,.record p,.purchases p,.prose{font-size:16px;line-height:1.55;color:#b1c2c3}
+.mode-intro{margin:13px 0 26px;max-width:780px}
+.dossier{display:grid;grid-template-columns:minmax(30%,.86fr) 1.14fr;overflow:hidden;background:#0a1214;border:1px solid #385052a6;border-radius:6px;box-shadow:0 18px 74px #0003}
+.admit-photo{position:relative;overflow:hidden;isolation:isolate;min-height:clamp(338px,42vh,485px)}
+.admit-photo .portrait{position:absolute;z-index:-2;width:100%;min-width:100%;min-height:100%;aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%)}
+.admit-photo::after{content:'';z-index:-1;position:absolute;inset:0;background:linear-gradient(180deg,#010a0c7a,transparent 25%,transparent 55%,#010808e8)}
+.photo-id{position:absolute;top:20px;left:22px;right:22px;color:var(--white)}
+.photo-id span{gap:6px}
+.photo-id svg{color:var(--red)}
+.patient-bio{position:absolute;left:26px;bottom:26px;right:20px}
+.patient-bio span{color:#9be4da}
+.patient-bio strong{display:block;margin-top:2px;font:700 clamp(29px,3vw,50px)/1.08 var(--cond);text-transform:uppercase}
+.record{display:flex;min-width:0;flex-direction:column;align-items:stretch;padding:clamp(24px,2.3vw,44px)}
+.record .overline{color:var(--mint);gap:10px;flex-wrap:wrap}
+.record .overline span:last-child{color:var(--dim)}
+.record h2,.purchases h3,.files-header h3,#sheet h3{font:700 clamp(36px,3.1vw,56px)/1.09 var(--cond);text-transform:uppercase;letter-spacing:-.006em}
+.record h2{margin:12px 0}
+.record p{color:#d6e0df}
+.required,.configure{margin:20px 0 16px}
+.required p,.record .co-op{font-size:14px;line-height:1.5;color:var(--dim)}
+.required b{color:#97b0b1;font-size:10px}
+.best{margin-bottom:16px;color:#ffd183}
+.choose-file{margin-top:auto;padding-top:18px;border-top:1px solid var(--stroke);gap:8px}
+.choose-file .square{width:34px;height:34px}
+.choose-file .square svg{width:18px}
+.choose-file>span{font:500 11px/1.6 var(--mono);color:var(--dim)}
+.admit-actions{margin-top:26px}
+.admit-actions>.plain{color:#c5d7d6}
+.admit-actions>.plain:hover{color:white}
+.fineprint{padding:21px 0 27px;margin-top:clamp(30px,5vh,64px);border-top:1px solid var(--stroke);gap:18px;font-size:10px}
+.fineprint b{font:700 16px var(--cond);padding:1px 5px;border:1px solid var(--dim);border-radius:3px;margin-right:9px}
+.stars{gap:2px}
+.stars i{display:inline-flex;color:#587171}
+.stars .earned svg{fill:var(--amber);color:var(--amber)}
+.configure{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pick{display:flex;flex-direction:column;gap:8px;min-width:0}
+select,input[type=file]{min-width:0;background:#122326;color:#e4efed;outline-offset:1px;border:1px solid #385356;border-radius:4px;padding:10px 26px 10px 12px;font-size:14px;line-height:1.4}
+select:hover{border-color:#638986}
+.hospital-numbers{flex-wrap:wrap;gap:18px;margin:32px 0;padding-block:24px;border-block:1px solid var(--stroke)}
+.hospital-numbers b{display:block;font:700 clamp(24px,2.5vw,37px) var(--cond);text-transform:uppercase}
+.manage{display:grid;grid-template-columns:minmax(216px,.25fr) 1fr;gap:clamp(28px,5vw,90px)}
+.categories{display:grid;gap:2px;margin:12px 0 22px}
+.customize{display:grid;gap:12px}
+.purchases{display:flex;flex-direction:column;gap:12px}
+.purchases article{gap:20px;padding:23px 26px;border:1px solid var(--stroke);background:#101c1eb3;border-radius:4px}
+.purchases h3{font-size:27px;margin:5px 0 6px}
+.purchases p{font-size:15px}
+.purchases .overline{color:var(--mint)}
+.buy{background:#a20f23;padding:8px 10px;border-radius:3px;min-width:132px;display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;font:700 23px var(--cond)}
+.buy span{font:500 10px var(--mono);text-transform:uppercase;letter-spacing:.035em}
+.buy:disabled{background:#263638;color:#b5c9c8;opacity:1}
+.buy.equipped{color:var(--mint)}
+.buy:hover:not(:disabled){background:var(--hot)}
+.shop-note{margin-top:24px;text-transform:none;font-size:13px;letter-spacing:0}
+#loading{position:fixed;inset:0;display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;color:var(--white);background:radial-gradient(ellipse at center,#153331,#030708 62%);z-index:15}
+#loading img{animation:beat 1.05s ease-in-out infinite}
+@keyframes beat{0%,28%,100%{transform:scale(1)}10%,22%{transform:scale(1.2)}17%{transform:scale(1.06)}}
+#toast{max-width:min(90vw,580px);padding:15px 24px;border:1px solid #9dd8cc54;background:#122b2ef5;box-shadow:0 8px 44px #0006;border-radius:5px;position:fixed;left:50%;bottom:5vh;transform:translateX(-50%);z-index:19;text-align:center;font-size:15px}
+body:has(dialog[open]){overflow:hidden}
+#dialog{width:min(640px,94vw);overscroll-behavior:contain;box-shadow:0 30px 100px #0009}
+#sheet{padding:clamp(20px,3vw,38px)}
+#sheet>header{gap:20px;border-bottom:1px solid var(--stroke);padding-bottom:23px;margin-bottom:22px}
+#sheet>header .overline{margin-bottom:7px}
+#sheet h2{font-size:clamp(33px,3vw,48px)}
+#sheet h3{font-size:25px}
+#sheet .prose{font-size:15px}
+#sheet .prose p+p{margin-top:12px}
+#sheet .prose strong{color:#edf4ef}
+.sheet-actions{gap:12px;margin-top:22px;flex-wrap:wrap}
+#sheet .button{min-width:0;min-height:48px;flex:1;padding:12px 18px;white-space:nowrap}
+.files-header{gap:15px;margin:26px 0 11px}
+.files-header span{text-align:right;font-size:10px}
+.file-list button{display:grid;grid-template-columns:24px 40px 1fr auto;gap:14px;align-items:center;font-size:13px;color:var(--dim);text-align:left;width:100%;border-bottom:1px solid var(--stroke);padding:9px 10px}
+.file-list [aria-pressed=true],.file-list button:hover:not(:disabled){background:#193031}
+.file-list .portrait{border-radius:3px}
+.file-list button strong{display:block;font:600 16px var(--sans);color:white}
+.file-list [aria-pressed=true] strong{color:var(--mint)}
+@media(max-width:1100px){
+  .lobby-body{width:92%}
+  #admissions{grid-template-columns:215px 1fr;gap:30px}
+  #shifts button{font-size:13px;padding:12px 8px;gap:9px}
+  .shift-list{padding-right:18px}
+  .dossier{grid-template-columns:.8fr 1.2fr}
+  .record{padding:22px}.record p{font-size:15px}
+  .admit-actions .button{min-width:0;padding:12px 18px;min-height:52px}
+}
+@media(max-height:800px) and (min-width:901px){
+  .intake-head{min-height:62px}
+  .lobby-body{padding-top:22px}
+  .mode-head h1{font-size:50px}
+  .mode-head .overline{margin-bottom:6px}
+  .mode-intro{margin:8px 0 18px;font-size:15px}
+  #shifts{gap:2px}#shifts button{padding:9px 10px}
+  .admit-photo{min-height:310px}
+  .record{padding:21px 26px}.record p{font-size:15px}
+  .record h2{font-size:37px;margin-block:9px}
+  .required,.configure{margin-block:13px}
+  .choose-file{padding-top:13px}
+  .admit-actions{margin-top:18px}
+  .admit-actions .button{min-height:48px}
+  .fineprint{margin-top:23px;padding-block:16px}
+}
+@media(max-width:900px){
+  .intake-head{min-height:65px;gap:16px;padding-inline:4%}
+  .intake-head .brand{font-size:21px}
+  .intake-head nav{gap:17px}
+  .intake-head nav button{font-size:14px}
+  #admissions{grid-template-columns:1fr;gap:24px}
+  .shift-list{display:flex;align-items:center;gap:16px;padding:0;border:0}
+  #shifts,.shift-list .overline span:last-child{display:none}
+  #shift{display:block;flex:1;max-width:330px;font-weight:600}
+  .shift-list>.overline{padding:0}
+  .account{gap:15px}#wallet{gap:10px}#wallet i{display:none}
+  .lobby-body{padding-top:24px}
+  .manage{grid-template-columns:1fr;gap:24px}
+  .categories{display:flex;overflow:auto}
+  .categories button{flex:none;white-space:nowrap}
+  .customize{grid-template-columns:1fr 1fr}
+  .fineprint{margin-top:25px;flex-wrap:wrap}
+}
+@media(max-width:660px){
+  .intake-head{display:grid;grid-template-columns:1fr auto;gap:0 16px;padding-top:max(10px,env(safe-area-inset-top))}
+  .intake-head nav{grid-row:2;grid-column:1/-1;justify-content:space-evenly;margin-top:5px}
+  .intake-head nav button{justify-content:center;flex:1;padding-block:10px;gap:7px;white-space:nowrap}
+  .intake-head nav button svg{width:17px}
+  .intake-head .brand{font-size:19px;gap:7px}
+  #wallet{font-size:11px}
+  .account .square{width:34px;height:34px}
+  .shift-list{justify-content:space-between}
+  #shift{flex:0 1 75%;padding:8px 10px}
+  .lobby-body{padding-top:17px;width:91%}
+  #admissions{gap:17px}
+  .mode-head h1{font-size:clamp(34px,9.5vw,53px)}
+  .mode-head .overline{font-size:10px;margin-bottom:5px}
+  .mode-head .button{min-height:36px;font-size:14px;padding:8px 10px}
+  .mode-head .button svg{width:16px}
+  .mode-intro{margin:10px 0 14px;font-size:14px;line-height:1.43}
+  .dossier{grid-template-columns:1fr}
+  .admit-photo{min-height:0;height:clamp(136px,22svh,234px)}
+  .admit-photo .portrait{width:100%;min-height:0;top:50%;aspect-ratio:1}
+  .admit-photo::after{background:linear-gradient(90deg,#0207089e,transparent 66%),linear-gradient(0deg,#01080995,transparent 48%)}
+  .photo-id{left:16px;top:14px;right:16px;font-size:10px}
+  .patient-bio{left:16px;bottom:13px;text-shadow:0 1px 4px black}
+  .patient-bio span{font-size:10px}
+  .patient-bio strong{font-size:26px}
+  .record{padding:16px}
+  .record p{font-size:14px;line-height:1.43}
+  .record h2{margin-block:6px;font-size:30px}
+  .record .overline{font-size:10px}
+  .required,.configure,.best{margin-block:9px}
+  .required p{font-size:13px}
+  .choose-file{padding-top:10px;margin-top:5px}
+  .choose-file>span{font-size:10px}
+  .choose-file .plain{font-size:11px;padding:6px 0}
+  .choose-file .square{height:33px;width:35px}
+  .admit-actions{display:flex;flex-direction:column-reverse;gap:16px;margin-top:14px}
+  .admit-actions .buttons{width:100%;flex-wrap:nowrap;gap:8px}
+  .admit-actions .button{flex:auto;white-space:nowrap;font-size:16px;gap:8px;padding:10px 8px}
+  .admit-actions .button svg{width:18px}
+  .fineprint{justify-content:center;text-align:center;font-size:10px;text-transform:none;letter-spacing:0;line-height:1.8}
+  .fineprint b{font-size:13px}
+  .files-header span{max-width:45%}
+  .file-list button{grid-template-columns:19px 1fr auto;gap:9px}
+  .file-list .portrait{display:none}
+  .manage{gap:18px}
+  .purchases article{padding:17px;gap:12px;align-items:start;flex-direction:column}
+  .purchases h3{font-size:24px}
+  .purchases p{font-size:14px}
+  .purchases .buy{width:100%;flex-direction:row;gap:12px;font-size:20px}
+  .hospital-numbers{margin-block:22px;padding-block:17px;gap:14px 21px;justify-content:start}
+  .hospital-numbers span{font-size:10px}
+  .pick>span{font-size:10px}
+  .pick select{padding:10px 8px;font-size:14px}
+  #sheet .button{font-size:17px}
+}
+@media(max-width:375px){
+  .intake-head .brand{font-size:17px}
+  .account{gap:9px}
+  .intake-head nav button{font-size:13px}
+  .admit-actions .button{font-size:15px}
+  .mode-head h1{font-size:32px}
+}
+.pref-list+.pref-list{margin-top:28px}
+.pref-list>h3{margin-bottom:10px!important}
+.control,.slider{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.control{border-bottom:1px solid #defffa12;font-size:15px;padding:10px 0;min-height:48px;color:#e4eeeb}
+.control input{accent-color:var(--hot);cursor:pointer}
+.control input[type=checkbox]{appearance:none;width:39px;height:23px;border-radius:30px;border:1px solid #435656;background:#162528;flex:none;position:relative;margin:0}
+.control input[type=checkbox]::after{content:'';width:15px;height:15px;position:absolute;top:3px;left:3px;border-radius:100%;background:var(--dim)}
+.control input[type=checkbox]:checked{background:var(--hot);border-color:#fa3749}
+.control input[type=checkbox]:checked::after{left:19px;background:white}
+.control select{font-size:14px;padding:6px 8px}
+.control .slider{gap:8px;flex:none;max-width:57%}
+.control output{font:500 12px var(--mono);color:var(--mint);min-width:52px;text-align:right}
+.control input[type=range]{min-width:0;width:min(32vw,169px);margin:0}
+.pref-list p{font-size:13px;line-height:1.5;color:var(--dim);margin-top:10px}
+.pref-list .buttons{margin:16px 0}
+.sticky{position:sticky;bottom:0;background:#0a1315;padding:13px 0;border-top:1px solid var(--stroke)}
+#dialog.settings #sheet{padding-bottom:6px}
+@media(max-width:480px){.control{font-size:14px}.control .slider{gap:4px}.control select{max-width:57%}.pref-list .buttons{gap:8px}.pref-list .button{font-size:15px!important;padding:12px 9px!important}}
+.steps,.tool-guide{list-style:none;margin:20px 0;padding:0}
+.steps li,.tool-guide button{display:grid;grid-template-columns:34px 1fr auto;gap:16px;padding:10px 5px;align-items:center;width:100%;border-bottom:1px solid var(--stroke);text-align:left;font-size:15px}
+.steps li.finished{color:#76908c}
+.steps .current,.tool-guide [aria-pressed=true]{color:var(--mint)}
+.steps small,.tool-guide em{font:500 11px var(--mono);color:var(--dim)}
+.tool-guide button:hover{background:#192c2d}
+.tool-guide small{display:block;color:var(--dim);font-size:14px;margin-top:4px}
+.menu-grid,.stock-line{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.menu-grid .glass{border-color:var(--stroke);background:#19303366}
+.stock-line select{text-transform:capitalize}
+.result-heading,.result-stats,.receipt,.result-links{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.result-heading{font:700 27px var(--cond);text-transform:uppercase;margin:8px 0}
+.result-heading .stars svg{width:24px;height:24px}
+.result-stats{margin:26px 0;padding:20px 0;border-block:1px solid var(--stroke)}
+.result-stats b{display:block;font:700 32px var(--cond)}
+.result-stats small,.receipt,.promotion{font:500 11px var(--mono);text-transform:uppercase;color:var(--dim)}
+.receipt b,.promotion{color:var(--mint);font-size:13px}
+.promotion{padding-top:18px}
+.result-links{margin-top:24px}
+.result-links .plain{font:500 11px var(--mono)}
+@media(max-width:530px){
+ .steps li,.tool-guide button{gap:9px;font-size:14px}
+ .steps small{max-width:74px;text-align:right;font-size:10px}
+ .result-stats b{font-size:24px}
+ .result-stats small{font-size:9px}
+ .menu-grid .button,.stock-line .button{font-size:16px!important;gap:5px!important;padding:9px 6px!important}
+ .menu-grid .icon{width:16px}
+ .stock-line{grid-template-columns:minmax(0,1fr) auto}
+ .result-links .plain{font-size:10px;letter-spacing:0;gap:6px}
+}
+@media(max-width:500px){
+  #sheet .sheet-actions .button{font-size:16px;padding:12px 10px;gap:7px}
+  .sheet-actions .button .icon{width:16px}
+  .result-links .plain{font:500 10px var(--mono);letter-spacing:.02em}
+}
+@media(max-width:365px){
+  #sheet .sheet-actions .button{min-width:100%}
+  .result-stats{display:grid;grid-template-columns:1fr 1fr}
+  .result-links .plain{font-size:9px}
+}

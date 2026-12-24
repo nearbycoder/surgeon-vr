@@ -7,13 +7,15 @@ pub fn Round.sandbox_command(mut r: Round, action: u32, item: u32) {
         r.stock(item)
     } else if action == 2 {
         r.fluid.clear()
+        r.reservoir = 0.0
+        r.monitor.spill = 0.0
         r.stains = [0.0;24]
         for h in 0..2u64 { r.hands[h].stain = 0.0 }
     } else if action == 3 {
-        r.skin = anatomy.Tissue {}
+        r.skin = anatomy.Tissue { revision:r.skin.revision+1 }
         r.stitches = 0
     } else if action == 4 {
-        r.skin = anatomy.Tissue {}
+        r.skin = anatomy.Tissue { revision:r.skin.revision+1 }
         r.skin.open()
         r.stitches = 0
     } else if action == 5 && item > 0 && item < INCIDENT_COUNT {
@@ -146,7 +148,7 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     hand.time = if p.held { hand.time + dt } else if up { hand.time } else { 0.0 }
     if !p.held { hand.waiting = false }
     let tool = instrument(hand.tool)
-    let rate = (38.0 + r.opt.perk(2)*5.0) / (1.0 + tool.kg * 2.8)
+    let rate = (38.0 + r.opt.perk(2)*5.0 + (if p.steady { 9.0 } else { 0.0 })) / (1.0 + tool.kg * 2.8)
     if !x.active || down || hand.grace <= 0.0 {
         hand.tip = p.pos
         hand.vel = math.Vec3.ZERO

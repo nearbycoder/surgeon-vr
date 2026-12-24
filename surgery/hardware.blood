@@ -19,6 +19,10 @@ struct Hardware {
     stand2: bxr.Entity
     specimen: bxr.Entity
     laser: Vec<bxr.Entity>
+    rack: Vec<bxr.Entity> = []
+    band: Vec<bxr.Entity>
+    handle: Vec<bxr.Entity>
+    bit: Vec<bxr.Entity>
     pal: Palette
 }
 
@@ -33,6 +37,9 @@ fn Hardware.new(mut w: bxr.World, pal: Palette, r: Round) -> Hardware {
         line: pool(mut w,pal.rod,pal.strand,16)
         needle: pool(mut w,pal.dot,pal.ink,2)
         laser: pool(mut w,pal.rod,pal.ink,2)
+        band: pool(mut w,pal.cube,pal.ink,2)
+        handle: pool(mut w,pal.dot,pal.paint,2)
+        bit: pool(mut w,pal.dot,pal.paint,2)
         plate: w.spawn(pal.base,pal.shine,v(6.0,0.8,0.0))
         pad: w.spawn(pal.base,pal.shade,v(6.0,0.802,0.0))
         stand: w.spawn(pal.dot,pal.paint,v(6.0,1.0,0.0))
@@ -40,10 +47,19 @@ fn Hardware.new(mut w: bxr.World, pal: Palette, r: Round) -> Hardware {
         specimen: w.spawn(pal.dot,pal.paint,v(6.0,1.0,0.0))
         pal
     }
+    let left = caddy(-1.0)
+    let right = caddy(1.0)
     for i in 0..TOOL_COUNT {
-        kit.chassis.push(w.mesh(chassis(i,r.opt.uniform)))
-        kit.moving.push(w.mesh(working_end(i,r.opt.uniform)))
+        let shaft = chassis(i,r.opt.uniform)
+        let jaw = working_end(i,r.opt.uniform)
+        if !r.opt.demo {
+            if i < 8 { left.stock(i,shaft,jaw) } else { right.stock(i,shaft,jaw) }
+        }
+        kit.chassis.push(w.mesh(move shaft))
+        kit.moving.push(w.mesh(move jaw))
     }
+    kit.rack.push(w.spawn(mesh_of(mut w,move left),pal.paint,math.Vec3.ZERO))
+    kit.rack.push(w.spawn(mesh_of(mut w,move right),pal.paint,math.Vec3.ZERO))
     for s in [-1.0f32,1.0] {
         kit.glove.push(w.spawn(w.mesh(glove(s,r.opt.uniform,false)),pal.paint,math.Vec3.ZERO))
         kit.pinch.push(w.spawn(w.mesh(glove(s,r.opt.uniform,true)),pal.paint,math.Vec3.ZERO))

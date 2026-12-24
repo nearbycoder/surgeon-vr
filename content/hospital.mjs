@@ -22,7 +22,7 @@ export const shop = [
   ['Instruments','Dual-action laser','Use the laser for cuts and snips as well as sealing leaks.',970,1,4],
   ['Staff','Nurse Clotilda','Tops up oxygen automatically when it runs low.',660,1,2],
   ['Staff','Dr. Sandman','Restores sedation before the next outburst.',730,1,3],
-  ['Staff','Porter Geist','Cuts the duration of every emergency.',950,2,5],
+  ['Staff','Porter Geist','Resolves unattended incidents automatically. Each level speeds up response.',950,2,5],
   ['Research','Experimental laboratory','Open the lab and unlock experimental treatment research.',1150,1,5],
   ['Research','Artificial plasma','Recover extra blood when you use a reserve bag.',760,2,6],
   ['Research','Quantum sutures','Reduce the number of stitches needed for a strong seal.',1060,1,9],

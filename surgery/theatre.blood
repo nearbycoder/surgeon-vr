@@ -111,7 +111,7 @@ fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round) -> Theatre {
     for s in [-1.0f32,1.0] {
         let _ = spawn(mut w,overhead,p,v(s*0.553,2.087,-0.965),rz(-0.355*s).mul(rx(-0.395)))
     }
-    let m = v(-0.511,1.264,-0.977)
+    let m = v(-0.661,1.332,-1.064)
     let q = ry(0.435).mul(rx(-0.171))
     let frame = w.mesh(monitor_frame())
     let _ = spawn(mut w,frame,p,m,q)

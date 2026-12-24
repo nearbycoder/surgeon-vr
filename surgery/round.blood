@@ -34,6 +34,7 @@ pub struct Pointer {
     pub pos: math.Vec3 = math.Vec3.ZERO
     pub rot: math.Quat = math.Quat.IDENTITY
     pub direct: bool = false
+    pub steady: bool = false
     pub strength: f32 = 1.0
 }
 
@@ -270,7 +271,7 @@ pub fn Round.finish_step(mut r: Round, hand: u32) {
     if r.opt.mode == SPEED { r.monitor.timer += 1.0 }
     r.ttl = 0.0
     if r.progress >= r.chart.count {
-        r.monitor.discharge(r.chart,r.opt,r.fluid.wet)
+        r.monitor.discharge(r.chart,r.opt)
         r.cue(SFX_WIN, r.location)
     } else {
         r.cue(SFX_CLEAR, r.location)

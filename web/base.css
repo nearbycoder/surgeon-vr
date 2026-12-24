@@ -34,4 +34,4 @@ a:active,button:not(:disabled):active{transform:scale(.975)}
 .portrait{display:block;background-image:url('./media/patients.webp');background-size:300% 200%;background-position:var(--px) var(--py);aspect-ratio:1}
 dialog{margin:auto;border:1px solid var(--stroke);color:var(--white);background:#0a1315;padding:0;max-height:91svh;overflow:auto;border-radius:6px}
 dialog::backdrop{background:#030707e8;backdrop-filter:blur(8px)}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}}

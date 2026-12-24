@@ -60,7 +60,7 @@ export class Monitor {
   }
   sensor(s) {
     const a=s.state
-    for(let i=0;i<2;i++) if((a[52+i]===10||a[52+i]===11) && s.commands[20+i*8] && (s.commands[20+i*8]&2)) return i
+    for(let i=0;i<2;i++) if((a[52+i]===10||a[52+i]===11) && a[237+i]) return i
     if((a[18]===10||a[18]===11)&&s.xr) return Number(!s.settings.left)
     return -1
   }

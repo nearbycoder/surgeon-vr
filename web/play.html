@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#070e0f">
+  <meta name="description" content="Clock in at St. Mercy’s Hospital. Play Vital Error in WebXR or on a screen. Ages 18+.">
+  <title>Play Vital Error — St. Mercy’s Hospital</title>
+  <link rel="icon" type="image/svg+xml" href="./media/cross.svg">
+  <link rel="preload" href="./vital.wasm" as="fetch" crossorigin>
+  <link rel="preload" href="./fonts/anton-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./ward.css">
+  <link rel="stylesheet" href="./play.css">
+  <script type="module" src="./app/game.js"></script>
+</head>
+<body>
+  <main id="lobby">
+    <header class="intake-head">
+      <a href="./" aria-label="Vital Error home" class="brand"><img src="./media/cross.svg" width="36" height="36" alt="">Vital Error</a>
+      <nav aria-label="Hospital">
+        <button data-view="admit" aria-pressed="true"><span data-icon="chart"></span>Admissions</button>
+        <button data-view="shop" aria-pressed="false"><span data-icon="hospital"></span>My hospital</button>
+      </nav>
+      <div class="account">
+        <div id="wallet"></div>
+        <button class="square" id="lobby-settings" data-icon="cog" aria-label="Settings and saves"></button>
+      </div>
+    </header>
+    <div id="lobby-body" class="lobby-body">
+      <section id="admissions">
+        <aside class="shift-list">
+          <div class="overline"><span>Game mode</span><span>12</span></div>
+          <div id="shifts"></div>
+          <select id="shift" aria-label="Game mode"></select>
+        </aside>
+        <article id="admit"></article>
+      </section>
+      <section id="shop" hidden></section>
+      <footer class="fineprint">
+        <p><b>18+</b> Graphic fictional gore and dark humor. No medical guidance.</p>
+        <p id="save-note">Career saved on this device</p>
+      </footer>
+    </div>
+  </main>
+  <section id="operation" hidden aria-label="Operating theatre">
+    <div id="field">
+      <canvas id="room" aria-label="Surgical field. Use a pointer, touch or a tracked hand to operate." tabindex="0"></canvas>
+      <div id="focus" hidden><span></span></div>
+      <div id="partner" hidden></div>
+      <div id="gauges" hidden><div id="gauge-fill"></div></div>
+      <div id="view-controls"></div>
+    </div>
+    <div id="hud"></div>
+  </section>
+  <section id="loading" hidden aria-live="polite"><img alt="" width="48" height="48" src="./media/cross.svg"><h2>Scrubbing in</h2><p>Preparing the operating room…</p></section>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="sheet"></div></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Enable JavaScript to load the Blood WebAssembly simulation.</noscript>
+</body>
+</html>

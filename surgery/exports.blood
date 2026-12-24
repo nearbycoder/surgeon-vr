@@ -160,6 +160,18 @@ fn report(g: Game, mut out: [f32]) {
     write3(mut out,73,r.hands[0].tip)
     write3(mut out,76,r.hands[1].tip)
     out[79] = r.stage_id.to_f32()
+    out[236] = g.braced.to_f32()
+    out[237] = number(g.round.hands[0].pointer.held)
+    out[238] = number(g.round.hands[1].pointer.held)
+    out[239] = number(g.xr)
+    if out.len() >= 348 {
+        for i in 0..2u64 {
+            out[336+i] = number(g.empty[i])
+            out[338+i] = g.hover[i].to_f32()
+            out[340+i] = number(g.dropped[i].active)
+            write3(mut out,342+i*3,g.dropped[i].pos)
+        }
+    }
     for i in 0..12u64 { write3(mut out,80+i*3,r.route.p[i]) }
     for i in 0..24u64 { out[116+i] = r.chart.steps[i].to_f32() }
     for i in 0..anatomy.SLOTS {

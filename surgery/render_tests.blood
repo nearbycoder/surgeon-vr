@@ -21,3 +21,23 @@ test "operating theatre builds with streaming skin and organs" {
     bodies.animate(mut w,r,bench)
     assert w.count() > 24 && w.material_count() < 128
 }
+
+test "the XR trays expose exactly one target per instrument beyond the patient" {
+    for id in 0..TOOL_COUNT { assert rack_pick(rack_slot(id)) == id }
+    assert rack_pick(RED) == NONE && rack_pick(BLUE) == NONE
+    assert rack_pick(v(0.687,0.061,0.25)) == NONE
+    assert rack_pick(v(0.0,0.061,0.0)) == NONE
+}
+
+test "released instruments come to rest, including on the floor" {
+    for x in [0.0f32,0.36,0.77,1.23] {
+        let tool = Dropped { active:true, pos:v(x,1.55,-0.53), spin:v(1.3,3.1,-0.55) }
+        let sounds: u32 = 0
+        for _ in 0..360u64 {
+            if tool.step(Bench {},1.0/120.0,9.81) { sounds += 1 }
+        }
+        assert tool.resting && sounds > 0 && sounds < 5
+        assert tool.pos.y > 0.0 && tool.pos.y < 1.0
+        if x > 1.0 { assert tool.pos.y < 0.02 } else { assert tool.pos.y > 0.8 }
+    }
+}

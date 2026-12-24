@@ -157,3 +157,78 @@ test "one-frame sandbox taps work even when the instrument sound just started" {
     assert r.joined[4] && r.stitches == 1
     assert r.hands[1].pressure <= 1.0
 }
+
+test "all game variants with guided charts can be discharged" {
+    for mode in [EMERGENCY,TRAUMA,ALIEN,ZOMBIE,BLACKOUT,CHAOS,COOP] {
+        for id in [0u32,6,22,34,39] {
+            play_chart(Options {id,mode,seed:id*97+81,shift:2})
+        }
+    }
+}
+
+test "patient outcome is independent of visible mess and particle budget" {
+    let a = Round.new(Options { id:6, mode:DAILY, seed:571, gore:0.0, quality:0 })
+    let b = Round.new(Options { id:6, mode:DAILY, seed:571, gore:2.0, quality:2 })
+    for _ in 0..a.chart.count { perform(mut a); perform(mut b) }
+    assert a.monitor.result == RECOVERED && b.monitor.result == RECOVERED
+    assert a.monitor.score == b.monitor.score && a.monitor.satisfaction == b.monitor.satisfaction
+    assert b.fluid.total > 0 && a.fluid.total == 0
+}
+
+test "two hands cannot steal the same object, and loss of tracking restores it" {
+    let r = Round.new(Options { mode:COOP })
+    let p = Pointer {active:true,held:true,pos:r.guide()}
+    r.advance([p,p],0.016)
+    assert r.hands[0].cargo == 4 && r.hands[1].cargo == NONE
+    for _ in 0..20u64 { r.advance([Pointer {},Pointer {}],0.016) }
+    assert r.hands[0].cargo == NONE && r.node == 0 && r.path_owner == NONE
+    perform(mut r)
+    assert r.progress == 1
+}
+
+test "a charged tool requires timed release, and overheating is recoverable" {
+    let r = Round.new(Options {})
+    r.target = Step { action:OP_PULSE, slot:4, item:0 }
+    r.route = path_for(r.target,r.location,r.opt,false)
+    r.choose(1,OP_PULSE)
+    tick(mut r,r.guide(),true,6)
+    tick(mut r,r.guide(),false)
+    assert r.progress == 0 && r.monitor.mistakes > 0
+    perform(mut r)
+    assert r.progress == 1
+    r.target = Step { action:OP_DRILL, slot:4, item:0 }
+    r.route = path_for(r.target,r.location,r.opt,false)
+    r.choose(1,OP_DRILL)
+    r.hands[1].heat = 0.99
+    tick(mut r,r.guide(),true,4)
+    assert r.hands[1].cool > 0.0
+    tick(mut r,r.guide(),false,65)
+    assert r.hands[1].cool <= 0.0 && r.hands[1].heat <= 0.001
+    perform(mut r)
+    assert r.progress == 2
+}
+
+test "the porter resolves a call without penalizing the player" {
+    let opt = Options { id:1 }
+    opt.gear[7] = 2
+    let r = Round.new(opt)
+    r.monitor.incite(3,opt)
+    tick(mut r,RED,false,380)
+    assert r.monitor.incident == 0 && r.monitor.failed_events == 0 && r.monitor.saves == 1
+}
+
+test "a stock refresh cancels a held donor and resets the active layer" {
+    let r = Round.new(Options {mode:SANDBOX})
+    r.choose(1,OP_LIFT)
+    tick(mut r,BLUE,true,6)
+    assert r.hands[1].cargo == DONOR_SLOT.to_u32()
+    r.sandbox_command(1,ITEM_DUCK)
+    assert r.hands[1].cargo == NONE && r.parts[DONOR_SLOT].kind == ITEM_DUCK
+    let old = r.skin.revision
+    r.sandbox_command(3,0)
+    assert r.skin.spread == 0.0 && r.skin.revision != old
+    r.sandbox_command(4,0)
+    assert r.skin.spread == 1.0
+    r.sandbox_command(2,0)
+    assert r.fluid.wet == 0 && r.fluid.active == 0 && r.reservoir == 0.0
+}
