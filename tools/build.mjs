@@ -18,7 +18,8 @@ export function build() {
   mkdirSync('.build',{recursive:true})
   if (!process.argv.includes('--stage')) {
     const lock = readFileSync('package.lock','utf8')
-    blood('--frozen','pkg','fetch')
+    // --frozen refuses the first download. The comparison below keeps the lock honest.
+    blood('pkg','fetch')
     const debug = process.argv.includes('--debug')
     // IDs of Blood types can depend on the store's edit history. A fresh
     // compiler store gives the same module from clean and long-lived trees.
