@@ -10,6 +10,9 @@ struct Effects {
     puffs: Vec<bxr.Entity>
     target: bxr.Entity
     halo: bxr.Entity
+    /// Where to put a finger, or a fist.
+    alert: bxr.Entity
+    glare: bxr.Entity
     marks: Vec<bxr.Entity>
     paths: Vec<bxr.Entity>
 }
@@ -23,6 +26,8 @@ fn Effects.new(mut w: bxr.World, pal: Palette, capacity: u64, quality: u32) -> E
         puffs: pool(mut w,pal.plane,pal.splash,5)
         target: w.spawn(pal.ring,pal.ink,math.Vec3.ZERO)
         halo: w.spawn(pal.base,pal.shadow,math.Vec3.ZERO)
+        alert: w.spawn(pal.ring,pal.ink,math.Vec3.ZERO)
+        glare: w.spawn(pal.base,pal.shadow,math.Vec3.ZERO)
         marks: pool(mut w,pal.dot,pal.ink,12)
         paths: pool(mut w,pal.rod,pal.ink,12)
     }
@@ -132,7 +137,23 @@ fn sight(p: math.Vec3) -> math.Vec3 {
 }
 
 fn Effects.guide(f: Effects,mut w: bxr.World, r: Round, b: Bench, show: bool) {
-    let on = show && r.opt.mode != SANDBOX && !r.opt.demo && r.monitor.result == RUNNING && !r.paused
+    let live = r.monitor.result == RUNNING && !r.paused && !r.opt.demo
+    let code = r.monitor.code
+    let hurt = live && (code != 0 || r.artery.live)
+    visible(mut w,f.alert,hurt)
+    visible(mut w,f.glare,hurt)
+    if hurt {
+        let quick = if r.opt.reduced { 0.0 } else { sine(r.clock*(if code != 0 { 15.0 } else { 9.0 })) }
+        let p = if code == AWAKE { v(0.0,0.13,-0.40) } else if code != 0 { v(0.0,0.088,-0.03) } else { sight(r.artery.pos) }
+        // The ring closes round a finger as the clot takes.
+        let size = if code != 0 { 0.105+0.016*quick } else { (0.040+0.006*quick)*(1.0-0.55*sat(r.artery.hold/CLOT)) }
+        let tint: u32 = if r.artery.plugged && code == 0 { 0xffc45e } else { 0xff2740 }
+        b.place(mut w,f.alert,p,math.Quat.IDENTITY,math.Vec3.splat(size))
+        b.place(mut w,f.glare,p,math.Quat.IDENTITY,v(size*3.2,1.0,size*3.2))
+        color(mut w,f.alert,tint)
+        color(mut w,f.glare,tint,0.62+quick*0.2)
+    }
+    let on = show && code == 0 && r.opt.mode != SANDBOX && !r.opt.demo && r.monitor.result == RUNNING && !r.paused
     visible(mut w,f.target,on)
     visible(mut w,f.halo,on)
     let cur = r.node

@@ -39,7 +39,7 @@ export class Hud {
     this.box.innerHTML=`<div class="hud-top">
         <button class="case-head" data-cmd="chart" title="Operation checklist"><img src="./media/cross.svg" width="34" height="34" alt=""><span><small></small><strong></strong></span></button>
         <div class="telemetry"><div class="wave"><canvas height="54" width="132"></canvas><span id="bpm"></span><small id="pressure"></small></div>${meterHTML}</div>
-        <div class="hud-controls"><span id="clock"></span>${square('vr','xr','Enter VR')}${square('help','info','Controls')}${square('pause','pause','Pause operation')}</div>
+        <div class="hud-controls"><span id="tips" hidden></span><span id="clock"></span>${square('vr','xr','Enter VR')}${square('help','info','Controls')}${square('pause','pause','Pause operation')}</div>
       </div>
       <div class="objective">
         <button class="order" data-cmd="chart"><div class="overline"><span id="task-index"></span><span id="task-count"></span></div>
@@ -48,6 +48,7 @@ export class Hud {
       </div>
       <button id="incident" hidden data-cmd="fix"><span>${icon('alert',18)}<b></b><strong></strong></span><p></p><em></em></button>
       <div id="notice" hidden role="status"></div>
+      <div id="caption" hidden></div>
       <div class="tray">
         <div class="tray-status"><button id="active-tool" data-cmd="tray"></button><span id="tray-info"></span><div id="extras"></div></div>
         <div id="tools">${instruments.map(t=>`<button data-tool="${t.id}" aria-label="${t.name}" title="${t.name} · ${t.guide}">${toolIcon(t.id)}<span>${t.short}</span></button>`).join('')}</div>
@@ -110,7 +111,23 @@ export class Hud {
     this.xrState()
     this.update(0)
   }
+  // Something worse than an incident, in the words for a mouse or a finger.
+  crisis(){
+    const a=this.s.state
+    if(a[400]){
+      const awake=a[400]===2,left=Math.ceil(a[402])
+      return {key:'code'+a[400],name:awake?'Awake':'Flatline',time:a[401],focus:awake?'Hit':'Pound here',at:awake?[0,.05,-.37]:[0,.09,-.02],
+        hint:awake?'Your patient has questions. Push anesthesia, or hit the head.':'Hit the chest. Keep hitting.',
+        action:awake?'Use anesthesia':left+(left===1?' more hit':' more hits')}
+    }
+    if(a[405])return {key:'artery',name:'Artery',time:-1,focus:'Hold',at:[a[406],a[407],a[408]],
+      hint:'Press on the red ring and hold it shut.',action:a[424]?'Holding '+Math.round(a[409]*100)+'%':'Plug it'}
+    return null
+  }
   triggerIncident(){
+    const a=this.s.state
+    if(a[400]){if(a[400]===2)this.s.station(2);return}
+    if(a[405]&&!a[11])return
     const id=this.s.get('incident'),action=response[id]
     if(action===7){
       this.g.input.tool(6,this.g.input.main)
@@ -143,7 +160,15 @@ export class Hud {
     if(this.last!==taskId){
       this.last=taskId;this.task()
     }
-    if(!this.focus.hidden){
+    const crisis=this.crisis()
+    if(crisis){
+      this.focus.hidden=false
+      put(this.focus.firstElementChild,crisis.focus)
+      this.project(this.focus,...crisis.at)
+      this.crisisOn=true
+    }else if(this.crisisOn){this.crisisOn=false;this.task()}
+    this.focus.classList.toggle('danger',!!crisis)
+    if(!crisis&&!this.focus.hidden){
       const level=Math.abs(a[64])>.27?.04:a[18]===2&&!a[21]?Math.min(.073,a[65]+.003):.073
       this.project(this.focus,a[64],level,a[66])
     }
@@ -171,10 +196,15 @@ export class Hud {
         tray.scrollLeft=b.offsetLeft-tray.clientWidth*.42
       e['active-tool'].innerHTML=`<small>${m===11?'P'+(hand===inp.main?1:2)+' · ':''}${hand?'R':'L'}</small> ${instruments[tool].name}${icon('info',15)}`
     }
-    if(i!==this.lastIncident){
-      this.lastIncident=i
-      e.incident.hidden=!i
-      if(i){
+    const trouble=crisis&&(a[400]||!i)?crisis.key:i
+    if(trouble!==this.lastIncident){
+      this.lastIncident=trouble
+      e.incident.hidden=!trouble
+      e.incident.classList.toggle('danger',trouble!==i)
+      if(trouble!==i){
+        $('b',e.incident).textContent=crisis.name
+        $('p',e.incident).textContent=crisis.hint
+      }else if(i){
         $('b',e.incident).textContent=incidents[i].name
         $('p',e.incident).textContent=incidents[i].hint
         $('em',e.incident).textContent=incidentAction[i]
@@ -182,13 +212,21 @@ export class Hud {
     }
     if(time<this.next&&time>0)return
     this.next=time+.056
-    if(i)put($('strong',e.incident),Math.ceil(a[12])+'s')
+    if(trouble!==i){
+      put($('strong',e.incident),crisis.time>=0?Math.ceil(crisis.time)+'s':'')
+      put($('em',e.incident),crisis.action)
+    }else if(i)put($('strong',e.incident),Math.ceil(a[12])+'s')
+    e.tips.hidden=!a[404]
+    if(a[404])put(e.tips,'$'+a[404]+(a[403]>1?' ×'+a[403]:''))
+    const words=this.g.bedside.caption(time)
+    e.caption.hidden=!words
+    if(words)put(e.caption,words)
     put(e.clock,clock(a[9]?Math.ceil(a[8]):a[7]))
     e.clock.classList.toggle('urgent',!!a[9]&&a[8]<15)
     put(e.bpm,Math.round(a[3])+' bpm')
     put(e.pressure,'BP '+Math.round(a[4]))
     this.ecg.clearRect(0,0,132,54)
-    trace(this.ecg,0,31,132,28,!a[7]?time*1.16:a[5])
+    trace(this.ecg,0,31,132,28,!a[7]?time*1.16:a[5],a[400]===1?'#ff5261':undefined,a[400]===1)
     this.meters.forEach(({el,num,bar,tip},j)=>{
       put(num,Math.round(a[j])+'%')
       bar.style.width=a[j]+'%'
@@ -199,7 +237,7 @@ export class Hud {
     })
     put(e['task-count'],sandbox?a[37]+' removed':a[22]>1?Math.min(a[21]+1,a[22])+' / '+a[22]:'')
     this.progress.style.width=(sandbox?a[44]:(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/Math.max(1,a[17]))*100+'%'
-    const msg=a[24]&&a[25]>0?messages[a[24]]:a[35]>.035?'Step complete':''
+    const msg=a[400]?'':a[24]&&a[25]>0?messages[a[24]]:a[35]>.035?'Step complete':''
     e.notice.hidden=!msg
     if(msg){put(e.notice,msg);e.notice.classList.toggle('good',!a[24]||a[24]===8||a[24]===12)}
     const status=tool===5?'Heat '+Math.round(a[54+hand]*100)+'%':tool===6?'Tank '+Math.round(a[44]*100)+'%':

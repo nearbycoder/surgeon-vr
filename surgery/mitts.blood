@@ -73,21 +73,13 @@ struct Mitts {
 
 fn mitt_shapes(mut w: bxr.World, outfit: u32) -> [bxr.MeshId;4] {
     let c = rubber(outfit)
-    let trim: u32 = if outfit == 1 { 0x162329 } else if outfit == 3 { 0x55202c } else { 0x075253 }
     let ball = model(10)
     ball.ball(math.Vec3.ZERO,math.Vec3.ONE,c,LATEX,math.Quat.IDENTITY,10)
     let rod = model(9)
     rod.taper(v(0.0,-0.5,0.0),v(0.0,0.5,0.0),1.0,0.93,c,LATEX,9)
     let palm = model(14)
     palm.ball(math.Vec3.ZERO,v(0.043,0.0165,0.050),c,LATEX,math.Quat.IDENTITY,14)
-    let cuff = model(14)
-    cuff.taper(v(0.0,0.0,-0.014),v(0.0,-0.003,0.052),0.027,0.036,c,LATEX,14)
-    for k in 0..3u64 { cuff.hoop(v(0.0,-0.001,0.008+0.011*k.to_f32()),0.0295+0.0018*k.to_f32(),0.0022,c,LATEX,rx(HALF_PI)) }
-    // A short cuff. A long sleeve would hide the patient behind the player's own arm.
-    cuff.taper(v(0.0,-0.003,0.045),v(0.0,-0.005,0.072),0.0385,0.0400,trim,CLOTH,14)
-    cuff.hoop(v(0.0,-0.005,0.071),0.0385,0.0032,c,LATEX,rx(HALF_PI))
-    cuff.ball(v(0.0,-0.005,0.072),v(0.0385,0.0385,0.007),trim,CLOTH)
-    [w.mesh(move ball.mesh),w.mesh(move rod.mesh),w.mesh(move palm.mesh),w.mesh(move cuff.mesh)]
+    [w.mesh(move ball.mesh),w.mesh(move rod.mesh),w.mesh(move palm.mesh),w.mesh(sleeve(outfit))]
 }
 
 fn Mitts.new(mut w: bxr.World, shapes: [bxr.MeshId;4], mat: bxr.MaterialId) -> Mitts {
@@ -160,6 +152,13 @@ fn Mitts.wear(m: Mitts, mut w: bxr.World, b: Bones, side: f32) {
     visible(mut w,m.cuff,true)
     pose(mut w,m.palm,middle,q,math.Vec3.splat(size))
     pose(mut w,m.cuff,b.p[0],q,math.Vec3.splat(size))
+}
+
+/// The sleeve follows the arm, not the palm.
+fn Mitts.hang(m: Mitts, mut w: bxr.World, b: Bones, elbow: math.Vec3) {
+    if !b.live { return }
+    let size = std.f32.clamp(b.p[0].distance(b.p[11])/0.096,0.72,1.22)
+    pose(mut w,m.cuff,b.p[0],facing_along(b.p[0].sub(elbow),math.Vec3.Y),math.Vec3.splat(size*0.96))
 }
 
 /// How a hand sits this frame, after comfort reach has been applied.

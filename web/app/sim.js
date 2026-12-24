@@ -43,7 +43,7 @@ export class Simulation {
     this.buffer=buffer
     this.x.refreshViews()
     this.config=new Float32Array(buffer,this.base,64)
-    this.state=new Float32Array(buffer,this.base+256,400)
+    this.state=new Float32Array(buffer,this.base+256,464)
   }
   configure(s) {
     Object.assign(this.settings,s)
@@ -55,7 +55,7 @@ export class Simulation {
     a[36]=Number(p.guide);a[43]=Number(p.left)
   }
   read() {
-    this.x.e.ve_report(this.x.h,this.base+256,400)
+    this.x.e.ve_report(this.x.h,this.base+256,464)
     this.refresh()
   }
   get(key){return this.state[STAT[key]]}
@@ -64,6 +64,8 @@ export class Simulation {
   // Close the player's eyes for them, before the room changes.
   dark(on=true){this.commands[45]=Number(on)}
   measure(){this.commands[46]=1}
+  // How far a spoken word opens the patient's mouth, 0 to 1.
+  talk(level){this.commands[47]=level}
   station(id){this.commands[3]=id}
   sandbox(id,item=0){this.commands[4]=id;this.commands[5]=item}
   pause(on=true){this.commands[0]=Number(on)}

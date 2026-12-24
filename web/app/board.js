@@ -3,7 +3,7 @@
 import {staff,benefits,tierNames,jobOffer,unitOffer} from './units.js'
 import {wards,parts,rooms,shop,modes,instruments,cases,incidents,species} from './catalog.js'
 import {failures,obits,detail} from './ui.js'
-import {money,offer,rank,cleared,clock} from './career.js'
+import {money,offer,rank,cleared,clock,ahead} from './career.js'
 import {shapes} from './tools.js'
 
 const vital=['#ff5261','#50ccff','#cfaaff']
@@ -82,15 +82,17 @@ export class Board {
     const s=this.s,a=s.state
     const p=mode==='play'?this.host.coach.prompt(s):null
     // The wall is a texture upload, so it only changes when its words do.
-    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,Math.round(p.share*150),a[348],...[0,1,2,3].map(i=>Math.round(a[i])),
-      Math.floor(a[9]?a[8]:a[7])].join('|'):mode+':'+a[79]+game.terminal
+    const said=mode==='play'||mode==='result'?game.bedside.caption(time):''
+    const since=mode==='result'?Math.min(26,Math.floor((time-this.host.shown)*10)):0
+    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,said,a[403],a[404],Math.round(p.share*150),a[348],...[0,1,2,3].map(i=>Math.round(a[i])),
+      Math.floor(a[9]?a[8]:a[7])].join('|'):mode+':'+a[79]+game.terminal+said+since
     if(!this.dirty&&(key===this.last||time<this.until))return false
     this.dirty=false;this.last=key;this.until=time+.1
     this.buttons.length=0
     this.rect(0,0,R,B,'#3e5557');this.rect(3,3,R-6,B-6,'#071417')
     this.rect(3,3,160,4,'#f32239')
     switch(mode){
-      case 'play':this.live(p);break
+      case 'play':this.live(p,said);break
       case 'pause':this.pause();break
       case 'tools':this.tools();break
       case 'comfort':case 'settings':this.options(mode);break
@@ -102,22 +104,27 @@ export class Board {
       case 'lab':this.lab();break
       case 'stock':this.stock();break
       case 'events':this.events();break
-      case 'result':this.result();break
+      case 'result':this.result(said,since/10);break
     }
     return true
   }
   // One thing to do, in letters you can read from the stool. Nothing to press.
-  live(p){
+  live(p,said){
     const a=this.s.state,lesson=a[348]>0&&a[348]<19
-    if(p.urgent!==undefined){
+    if(p.danger){
+      this.rect(3,3,R-6,B-6,'#4b0712');this.rect(3,3,R-6,14,red)
+    }else if(p.urgent!==undefined){
       this.rect(3,3,R-6,B-6,'#3a1d08');this.rect(3,3,R-6,10,amber)
     }else if(p.good)this.rect(3,3,R-6,10,mint)
-    this.text(p.kicker.toUpperCase(),44,62,34,p.urgent!==undefined?amber:mint,760,'left','Plex')
+    // What the patient says takes the top line for as long as it lasts.
+    if(said)this.text(said,44,62,42,'#ffe9bd',lesson?700:860)
+    else this.text(p.kicker.toUpperCase(),44,62,34,p.danger?'#ffb9c0':p.urgent!==undefined?amber:mint,680,'left','Plex')
+    if(a[404]&&!said)this.text('$'+a[404]+(a[403]>1?'  ×'+a[403]:''),1010,62,44,mint,250,'right','Barlow')
     if(!lesson)this.text((a[9]?clock(Math.ceil(a[8])):clock(a[7])),1204,62,44,a[9]&&a[8]<20?red:text,300,'right','Plex')
     else this.text(a[351]===2?'MENU: OPEN PALM TO FACE':'MENU: B OR Y',1204,62,28,dim,460,'right','Plex')
     const wide=p.urgent!==undefined?920:1160
     this.title(p.title,42,166,112,p.good?mint:text,wide)
-    if(p.urgent!==undefined)this.text(p.urgent,1204,186,176,amber,250,'right','Barlow')
+    if(p.urgent!==undefined)this.text(p.urgent,1204,186,176,p.danger?'#fff':amber,250,'right','Barlow')
     this.wrap(p.good?'Good.':p.body,44,270,56,p.warn?amber:'#d9e8e2',1160)
     if(!lesson)['Blood','Oxygen','Sleep'].forEach((name,i)=>{
       const x=44+i*394,v=Math.round(a[i]),low=v<27
@@ -153,7 +160,7 @@ export class Board {
     if(this.s.options.mode===2)actions.push(['Stock & lab','lab'])
     else if(this.s.settings.pointing)actions.push(['Instruments','tools'])
     actions.forEach(([label,cmd],i)=>this.button(28+i%3*400,147+Math.floor(i/3)*112,390,100,label,cmd,0,'base',29))
-    this.text('Push the buttons with a fingertip, or point and squeeze.',30,511,28,mint,1187)
+    this.text(this.s.state[351]===2?'To move: an L, aimed at the floor. To turn: a raised thumb, leaned.':'Push the buttons with a fingertip, or point and squeeze.',30,511,28,mint,1187)
     this.text(this.s.state[351]===2?'Open palm in front of your face: back to the patient.':'B or Y: back to the patient.',30,559,28,dim,1187)
   }
   options(mode){
@@ -165,17 +172,18 @@ export class Board {
       ['movement','Movement',['Both','Smooth','Teleport','Off']],['turn','Turning',['30° snap','45° snap','Smooth']]
     ]:[
       ['gore','Blood',.25,'×'],['volume','Audio',.1,'%'],['precision','Precision',.1,'×'],
-      ['auto','Auto equip'],['guide','Target hints'],['left','Left handed'],['voice','Nurse’s voice'],['reduced','Reduce motion']
+      ['auto','Auto equip'],['guide','Target hints'],['left','Left handed'],['voice','Nurse’s voice'],['reduced','Reduce motion'],['music','Radio',.25,'%'],['patients','Patients talk']
     ]
     choices.forEach(([k,label,step,unit],i)=>{
-      const x=28+(i%2)*604,y=144+Math.floor(i/2)*85
+      const tight=choices.length>8,h=tight?60:67
+      const x=28+(i%2)*604,y=(tight?137:144)+Math.floor(i/2)*(tight?72:85)
       const options=Array.isArray(step)
       const v=p[k]
       const value=options?step[v]:!step?v?'On':'Off':unit==='×'?Number(v).toFixed(2)+unit:Math.round(v*(unit==='°'?180/Math.PI:100))+unit
       this.text(label,x,y+33,24,text,204)
       this.text(value,x+286,y+33,23,mint,174,'center')
-      if(step)this.button(x+386,y,84,67,'−','pref',[k,-1,step],'base',31)
-      this.button(x+(step?481:386),y,step?84:179,67,step?'+':'Toggle','pref',[k,1,step],'base',step?31:22)
+      if(step)this.button(x+386,y,84,h,'−','pref',[k,-1,step],'base',31)
+      this.button(x+(step?481:386),y,step?84:179,h,step?'+':'Toggle','pref',[k,1,step],'base',step?31:22)
     })
     if(comfort){
       this.button(29,505,280,77,'Measure my reach','measure',0,'selected',23)
@@ -270,22 +278,36 @@ export class Board {
     this.row(incidents.slice(1).map(x=>x.name),160,'event',-1,3,92)
   }
   // The next step is in the player's hands, on the charts in front of this.
-  result(){
+  result(said,t){
     const s=this.s,a=s.state,d=detail(s),v=s.settled
     const lesson=s.options.lesson
-    this.text(lesson?'ORIENTATION':(d.chart.patient+'  /  '+d.chart.name).toUpperCase(),44,62,32,mint,1160,'left','Plex')
-    this.title(lesson?'You’re qualified':v.win?'Discharged':failures[a[10]],42,166,124,v.win?text:red,1160)
+    if(said)this.text(said,44,62,42,'#ffe9bd',1160)
+    else this.text(lesson?'ORIENTATION':(d.chart.patient+'  /  '+d.chart.name).toUpperCase(),44,62,32,mint,1160,'left','Plex')
+    this.title(lesson?'You’re qualified':v.win?'Discharged':failures[a[10]],42,166,124,v.win?text:red,v.win&&!lesson?720:1160)
+    // Three stamps, one at a time. Each lands heavy and settles.
+    if(v.win&&!lesson)for(let i=0;i<3;i++)this.star(860+i*142,158,58,i<a[28]&&t>=.5+i*.4,Math.max(0,1-(t-.5-i*.4)*4))
     this.wrap(lesson?'Bert is up and walking. We have let him believe that was planned.':v.win?d.chart.discharge:obits[a[10]],44,272,42,'#d9e8e2',1160,1.24,2)
     if(!lesson){
-      const line=v.win?[['Score',a[27]],['Stars',a[28]+' / 3'],['Time',clock(a[7])],['Paid',v.cash?'+'+money(v.cash):'—']]:
+      const roll=Math.min(1,Math.max(0,(t-.3)/1.5))
+      const line=v.win?[['Score',Math.round(a[27]*roll)],['Tips',a[404]?money(a[404]*roll)+(a[418]>1?'  ×'+a[418]:''):'—'],['Time',clock(a[7])],['Paid',v.cash?'+'+money(v.cash*roll):'—']]:
         [['Steps',a[16]+' / '+a[17]],['Mistakes',a[26]],['Blood',Math.round(a[0])+'%'],['Time',clock(a[7])]]
       line.forEach(([k,n],i)=>{
         this.text(k,44+i*294,396,29,dim,270);this.text(n,44+i*294,448,52,text,270,'left','Barlow')
       })
-      const extra=v.promotion?'Promoted to '+v.promotion:v.referrals?.active?'Referrals paid '+v.referrals.completed.length:''
-      if(extra)this.text(extra,1204,62,30,amber,520,'right')
+      const goal=s.options.mode===0&&ahead(this.host.p)[0]
+      const extra=v.promotion?'Promoted to '+v.promotion:v.referrals?.completed.length?'Referrals paid '+v.referrals.completed.length:
+        v.record&&s.options.mode!==0?'New best':goal?'Next: '+goal.join(' · '):''
+      if(extra&&t>1.6)this.text(extra,44,505,34,v.promotion?mint:'#bfe9dc',1160)
     }
-    this.text(s.state[363]?'Grab a chart and drop it on the table.':'Point at a chart, hold, and drop it on the table.',44,544,40,amber,1160)
+    this.text(s.state[363]?'Grab a chart and drop it on the table.':'Point at a chart, hold, and drop it on the table.',44,562,40,amber,1160)
+  }
+  star(x,y,r,earned,bump){
+    const c=this.c,k=r*(1+bump*1.3)
+    c.save();c.translate(x,y);c.rotate(-.12+bump*.5);c.beginPath()
+    for(let i=0;i<10;i++){const q=i*Math.PI/5-Math.PI/2,m=i%2?k*.44:k;c.lineTo(m*Math.cos(q),m*Math.sin(q))}
+    c.closePath();c.lineJoin='round'
+    if(earned){c.fillStyle=amber;c.fill();c.strokeStyle='#fff1cf';c.lineWidth=5}else{c.strokeStyle='#2f4c50';c.lineWidth=5}
+    c.stroke();c.restore()
   }
 }
 

@@ -248,7 +248,12 @@ body:has(dialog[open]){overflow:hidden}
 .stock-line select{text-transform:capitalize}
 .result-heading,.result-stats,.receipt,.result-links{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .result-heading{font:700 27px var(--cond);text-transform:uppercase;margin:8px 0}
-.result-heading .stars svg{width:24px;height:24px}
+.result-heading .stars svg{width:30px;height:30px}
+.result-heading .stars .earned{animation:stamp .34s cubic-bezier(.2,1.6,.5,1) backwards}
+.result-heading .stars i:nth-child(1){animation-delay:.2s}.result-heading .stars i:nth-child(2){animation-delay:.45s}.result-heading .stars i:nth-child(3){animation-delay:.7s}
+@keyframes stamp{from{transform:scale(2.6) rotate(24deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.result-heading .stars .earned{animation:none}}
+.next-goal span{color:var(--amber)}
 .result-stats{margin:26px 0;padding:20px 0;border-block:1px solid var(--stroke)}
 .result-stats b{display:block;font:700 32px var(--cond)}
 .result-stats small,.receipt,.promotion{font:500 11px var(--mono);text-transform:uppercase;color:var(--dim)}

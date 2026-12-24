@@ -116,6 +116,9 @@ fn Game.measure(mut g: Game, f: bxr.input.Frame, actors: [bxr.interact.Actor;2])
 
 /// Somewhere to walk to, and the way back.
 const FAR_MARK: math.Vec3 = math.Vec3 { x:1.52, y:0.0, z:-0.92 }
+/// One leap from the stool, with nothing in the way of the arc.
+const LEAP_MARK: math.Vec3 = math.Vec3 { x:1.40, y:0.0, z:0.25 }
+fn Game.mark_at(g: Game) -> math.Vec3 { if g.reach[0].joints || g.reach[1].joints { LEAP_MARK } else { FAR_MARK } }
 
 fn floor_box(x: f32, z: f32, hx: f32, hz: f32) -> math.Aabb { math.Aabb { min:v(x-hx,0.0,z-hz), max:v(x+hx,1.2,z+hz) } }
 
@@ -148,7 +151,7 @@ fn Game.floor_marks(mut g: Game, mut w: bxr.World) {
     let on = g.xr && (walk || away)
     visible(mut w,g.mark,on)
     if !on { return }
-    let at = if walk && !g.lesson.opened { FAR_MARK.add(v(0.0,0.012,0.0)) } else { home }
+    let at = if walk && !g.lesson.opened { g.mark_at().add(v(0.0,0.012,0.0)) } else { home }
     let beat = if g.round.opt.reduced { 0.0 } else { 0.02*sine(g.round.clock*3.0+g.lesson.clock*3.0) }
     pose(mut w,g.mark,at,math.Quat.IDENTITY,v(0.24+beat,0.6,0.24+beat))
     color(mut w,g.mark,if walk { AMBER } else { TEAL })

@@ -6,7 +6,7 @@ struct Theatre {
     table: bxr.Entity
     rail: bxr.Entity
     muscle: bxr.Entity
-    head: bxr.Entity
+    face: Face
     leads: bxr.Entity
     signs: Vec<bxr.ui.Text> = []
     screen: bxr.Entity
@@ -45,7 +45,7 @@ fn lighting(mut w: bxr.World, b: Bench, room: u32, power: f32, level: f32) {
 
 fn life_support() -> bxr.geo.Mesh {
     let m = model()
-    let a = v(0.0,0.198,-0.359)
+    let a = v(0.0,0.196,-0.338)
     m.arc(a,v(-0.033,0.317,-0.369),v(-0.268,0.117,-0.403),0.016,TEAL,ENAMEL,18)
     m.arc(v(-0.268,0.117,-0.403),v(-0.464,-0.036,-0.374),v(-0.524,0.013,-0.546),0.016,TEAL,ENAMEL)
     for i in 1..17u64 {
@@ -116,7 +116,7 @@ fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round, bodies: Specimens) -> T
     let table = w.spawn(w.mesh(gurney(r,true)),p,z)
     let rail = w.spawn(pal.rod,pal.shine,z)
     let muscle = w.spawn(w.mesh(bed(r)),pal.specimen,z)
-    let head = w.spawn(w.mesh(patient_head(r)),p,z)
+    let face = Face.new(mut w,pal,r)
     let leads = w.spawn(w.mesh(life_support()),p,z)
     let visitor = w.spawn(w.mesh(staff_mesh(3)),p,z)
     let base = w.spawn(w.mesh(carriage()),pal.fixture,z)
@@ -125,7 +125,7 @@ fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round, bodies: Specimens) -> T
     let ghost = w.spawn(w.mesh(phantasm()),p,z)
     let robot = w.spawn(pal.rod,pal.shine,z)
     let desk = w.spawn(w.mesh(consoles()),p,z)
-    let t = Theatre { desk,base,lift,gurney:long,table,rail,muscle,head,leads,screen,dashboard,flood,visitor,ghost,robot }
+    let t = Theatre { desk,base,lift,gurney:long,table,rail,muscle,face,leads,screen,dashboard,flood,visitor,ghost,robot }
     let warning = match room {
         0 => "ST. MERCY  /  OR 01"
         1 => "TRAUMA  /  WALK-INS"
@@ -173,9 +173,6 @@ fn Theatre.animate(mut t: Theatre, mut w: bxr.World, b: Bench, r: Round, xr: boo
     let opening = r.skin.spread*(1.0-r.skin.closure)
     let depth = std.f32.clamp(1.0-opening*1.53,0.0,1.0)
     b.place(mut w,t.muscle,v(0.0,-0.073*depth,0.0))
-    let twitch = r.monitor.reaction * shaky
-    let head = v(0.0,0.033+0.0024*sine(r.clock*1.91),-0.421)
-    b.place(mut w,t.head,head,rz(twitch*0.19*sine(r.clock*19.0)),math.Vec3.splat(profile(r.chart.species).scale))
     b.place(mut w,t.leads,math.Vec3.ZERO)
     for i in 0..2u64 {
         let sign: f32 = if i == 0 { -1.0 } else { 1.0 }

@@ -36,8 +36,8 @@ export const lessons=[null,
     'That happens. When something goes wrong, find the flashing switch, and push it.'],
   ['Take a break','Press B or Y for the menu. Press it again to come back.','Hold an open palm in front of your face for the menu. Do it again to come back.',
     'If you need a minute, call for the menu. Then come straight back. He is still open.'],
-  ['Stretch your legs','Push the left stick to walk to the glowing ring. The right stick turns you.','',
-    'You have legs. Use the left stick to walk to the glowing ring, and then come back to me. The right stick turns you around.'],
+  ['Stretch your legs','Push the left stick to walk to the glowing ring. The right stick turns you.','Make an L with finger and thumb. Point it at the ring on the floor, then close your hand.',
+    'You have legs. Go to the glowing ring, and then come back to me. You can also turn around. Nobody here will judge you for it.'],
   ['Take the hook','Squeeze the grip on the handle I’m holding out.','Pinch the handle I’m holding out.',
     'Last job. Take the suture hook from me.'],
   ['Sew him shut','Touch the hook to each glowing ring, in order.','',
@@ -52,9 +52,9 @@ export const moves={
   spread:['Grab both sides of the cut. Pull your hands apart.','Grab both sides, and pull.'],
   saw:['{hold}. Saw back and forth across the line.','Saw it. Back and forth. Think of the overtime.'],
   drill:['{hold} over each ring. Lift off to cool the motor.','Drill each ring. Let it cool between holes.'],
-  drain:['Dip the nozzle in the spill until it clears.','He is leaking again. Suction, please.'],
+  drain:['Dip the nozzle in the spill until it clears.','We have a leak again. Suction, please.'],
   staple:['{tap} once on each point.','Staple every point.'],
-  sew:['Touch the hook to each ring, in order.','Stitch him up. Follow the rings.'],
+  sew:['Touch the hook to each ring, in order.','Stitch it up. Follow the rings.'],
   pulse:['{hold} to charge. Let go in the green.','Charge it, and let go in the green. Clear.'],
   scan:['Touch the probe down. Sweep along the line.','Touch the probe down, and sweep. Something is hiding.'],
   scope:['Steer the camera along the lit bends.','Follow the lit tunnel with the camera.'],
@@ -63,7 +63,7 @@ export const moves={
   plunge:['{hold} on the target. Yank it toward the arrow.','It is blocked. Plunge it, then yank.'],
   graft:['Grab the donor part from the blue pan. Set it in the socket.','The donor is in the blue pan. Hands first.'],
   set:['Grab the loose bone. Line it up with its outline.','Grab the loose bone, and put it back where it lives.'],
-  close:['{tap} once on each clasp.','Close him up. One squeeze on every clasp.'],
+  close:['{tap} once on each clasp.','Close it up. One squeeze on every clasp.'],
   flush:['Pull the nozzle through every marker.','Vacuum every corner.'],
   trim:['Touch the blade down. Follow the curve.','Carve around it. Follow the curve.']
 }
@@ -72,7 +72,7 @@ export const alarms=[null,
   ['Push the flashing RST switch.','The tools are locked. Push reset.'],
   ['Pick up any tool to replace it.','You dropped it. Take another one.'],
   ['Push the flashing RST switch.','The arm is on strike. Push reset.'],
-  ['Push the flashing GAS switch.','His organs are walking about. Push gas.'],
+  ['Push the flashing GAS switch.','The organs are walking about. Push gas.'],
   ['Push the flashing RST switch.','The implant is overloading. Push reset.'],
   ['Take the suction and hold it over the flood.','The basement is up here now. Use the suction.'],
   ['Push CALL, or throw something at them.','Accounting is here. Push call. Or throw something.'],
@@ -82,16 +82,20 @@ export const alarms=[null,
 ]
 export const remarks={
   graduate:'That is every bone we needed you to know. Pick up a chart, and slap it on the table.',
-  return:'Good. Now walk back to the table.',
+  return:'Good. Now come back to the table.',
   measure:'Reach straight out in front of you, and hold still.',
-  won:'He lived. I had money on the other thing. Pick up the next chart.',
+  won:'Still breathing. I had money on the other thing. Pick up the next chart.',
   lost:'We will call that a learning day. Pick up a chart.',
   oxygen:'Oxygen is low. Push the O two switch.',
-  sleep:'He is waking up. Push the gas switch.',
-  blood:'He is running out of blood. Push the bag switch.',
+  sleep:'Somebody is waking up. Push the gas switch.',
+  blood:'We are running out of blood. Push the bag switch.',
   full:'Your hand is full. Let go of the tool first.',
-  back:'He missed you.',
-  take:'Take this from me.'
+  back:'You were missed.',
+  take:'Take this from me.',
+  flatline:'We have a flatline. Hit the chest. Hard. It is allowed.',
+  awake:'The patient is awake. Push gas, or throw a punch. Legally, that is a nap.',
+  artery:'That is an artery. Put your finger on it.',
+  alive:'And we are back. Nobody write that down.'
 }
 // Every recorded line, keyed the way the reel's manifest is.
 export function script(){
@@ -105,7 +109,7 @@ export function script(){
 export class Coach {
   constructor(){this.heard={};this.begin()}
   // Another patient. What she has already explained stays explained.
-  begin(){this.key='';this.said=0;this.wait=0;this.full=false}
+  begin(){this.coded=false;this.key='';this.said=0;this.wait=0;this.full=false}
   phrase(text,hands){
     return text.replace('{hold}',hands?'Pinch and hold':'Hold the trigger').replace('{tap}',hands?'Pinch':'Squeeze the trigger')
   }
@@ -114,11 +118,18 @@ export class Coach {
     const a=s.state,hands=a[351]===2,lesson=a[348],id=a[11]
     if(lesson>0&&lesson<19){
       const l=lessons[lesson]
-      return {key:lesson===16&&a[392]?'return':'lesson'+lesson,kicker:'Orientation  '+lesson+' / 18',title:l[0],body:lesson===16&&a[392]?'Now walk back to the table.':hands&&l[2]||l[1],share:(lesson-1+(a[349]?1:0))/18,good:!!a[349]}
+      return {key:lesson===16&&a[392]?'return':'lesson'+lesson,kicker:'Orientation  '+lesson+' / 18',title:l[0],body:lesson===16&&a[392]?hands?'Now do it again, to the ring by the stool.':'Now walk back to the table.':hands&&l[2]||l[1],share:(lesson-1+(a[349]?1:0))/18,good:!!a[349]}
     }
     if(a[385]>0)return {key:'measure',kicker:'Table & reach',title:'Reach straight out',body:'Both arms in front of you, as far as is comfortable. Hold still.',share:a[385]-1}
     const share=a[17]?(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/a[17]:0
     const kicker=cases[s.options.id].name
+    if(a[400]){
+      const left=Math.ceil(a[402]),awake=a[400]===2
+      return {key:awake?'awake':'flatline',kicker,title:awake?'Awake!':'Flatline!',share,urgent:Math.ceil(a[401]),danger:true,
+        body:a[363]?(awake?'Push GAS, or punch the head. ':'Make a fist. Pound the chest. ')+(left===1?'Once more.':left+' more.')
+          :awake?'Press GAS, or hit the head.':'Hit the chest. '+(left===1?'Once more.':left+' more.')}
+    }
+    if(a[405]&&!id)return {key:'artery',kicker,title:'Artery!',share,danger:true,body:a[424]?'Hold it. Do not let go.':a[363]?'Put a bare finger on it, or press any tool into it.':'Press and hold on the red ring.'}
     if(id){
       const key=response[id]
       const body=a[363]?alarms[id][0]:key===7?'Take the suction and hold it over the flood.':'Push the flashing switch.'
@@ -157,7 +168,11 @@ export class Coach {
     if(mode!=='play'||a[10])return
     const p=this.prompt(s)
     if(p.key==='sandbox'||p.good)return
-    const count=this.heard[p.key]||0,lesson=p.key.startsWith('lesson'),alarm=p.key.startsWith('alarm')
+    const count=this.heard[p.key]||0,lesson=p.key.startsWith('lesson')
+    const alarm=p.key.startsWith('alarm')||p.key==='flatline'||p.key==='awake'||p.key==='artery'&&count<3
+    const coded=p.key==='flatline'||p.key==='awake'
+    if(this.coded&&!coded){this.coded=false;this.key=p.key;return this.say('alive',time)}
+    this.coded=coded
     if(p.key!==this.key){
       // Hearing every step of every patient would get old. Alarms never do.
       this.key=p.key;this.said=time

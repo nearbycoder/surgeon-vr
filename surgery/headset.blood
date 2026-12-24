@@ -76,15 +76,21 @@ fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2
     g.gaze = f.head.rot.mul_vec3(v(0.0,0.0,-1.0))
     g.tracking.update(f)
     g.obstacles()
-    // Hands at the table are working. Only away from it do their signs move anyone.
-    let strolling = g.controls[12] != 3.0 && !g.round.paused && (!g.posted() || g.lesson.id == L_WALK)
-    g.locomotion.hand_turn = strolling
-    g.locomotion.hand_teleport = strolling
+    // Hands over the patient are working. A bare hand can still sign its way out from
+    // beside the table or above it, because it has no stick to walk with.
+    let posted = g.posted() && g.lesson.id != L_WALK
+    let moves = g.controls[12] != 3.0 && !g.round.paused
+    let strolling = moves && !posted
+    let signs = moves && (!posted || g.lesson.id == 0 || g.lesson.id > L_BREAK)
+    g.locomotion.hand_turn = signs
+    g.locomotion.hand_teleport = signs
     g.locomotion.hint.on = strolling
     for i in 0..2u64 {
         let at = g.bench.local(g.reach[i].pinch)
-        let over = std.f32.abs(at.x) < 0.85 && std.f32.abs(at.z) < 0.46 && std.f32.abs(at.y) < 0.5
-        g.locomotion.mute[i] = !strolling || over || g.round.hands[i].tool != BARE || g.tracking.hands[i].grab.held || g.tracking.hands[i].select.held
+        let over = if g.posted() { std.f32.abs(at.x) < 0.56 && at.z < 0.30 && at.y < 0.20 } else { std.f32.abs(at.x) < 0.85 && std.f32.abs(at.z) < 0.46 && std.f32.abs(at.y) < 0.5 }
+        g.locomotion.mute[i] = !signs || over || g.round.hands[i].tool != BARE || g.round.hands[i].cargo != NONE
+        // Three folded fingers read as a grab, and closing the hand is how a leap ends.
+        if !g.reach[i].joints && (g.tracking.hands[i].grab.held || g.tracking.hands[i].select.held) { g.locomotion.mute[i] = true }
     }
     let moved = g.locomotion.step(mut w,g.tracking,f)
     let actors = bxr.interact.actors(g.tracking,f)
@@ -211,6 +217,7 @@ fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2
         g.contact[i] = on_touch(tool) && over && mine && p.y < level
         hands[i] = Pointer {active:true,held:a.select.held || g.contact[i],grip:a.grab.held,rot,pos:p,direct:true,strength:std.f32.max(a.select.value,if g.contact[i] { 0.7 } else { 0.0 })}
     }
+    g.pound()
     g.stretch(mut hands)
     g.brushes()
     for i in 0..2u64 {
@@ -285,6 +292,22 @@ fn Game.stretch(mut g: Game, mut hands: [Pointer;2]) {
     // The pull belongs to both hands, not to the guide path of either.
     hands[0].held = false
     hands[1].held = false
+}
+
+/// Bringing somebody back is a job for fists. Come down hard, lift, and do it again.
+fn Game.pound(mut g: Game) {
+    if g.round.paused || g.round.monitor.code == 0 { g.struck = [true;2]; return }
+    let up = g.round.monitor.code == AWAKE
+    for i in 0..2u64 {
+        let x = g.reach[i]
+        if !x.live { continue }
+        let p = g.bench.local(x.pinch)
+        let speed = if up { x.vel.length() } else { -x.vel.y }
+        if speed < 0.18 { g.struck[i] = false }
+        let level: f32 = if up { 0.27 } else { 0.20 }
+        if g.struck[i] || speed < 0.50 || p.y > level || p.y < -0.12 || !g.round.lands(p) { continue }
+        if g.round.thump(p,i.to_u32()) { g.struck[i] = true; g.consumed[i] = true }
+    }
 }
 
 /// Ghosts respond to being hit.

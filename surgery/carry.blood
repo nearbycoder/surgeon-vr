@@ -118,7 +118,9 @@ pub fn Round.drop(mut r: Round, h: u32) {
         // Bare hands may fling an extraction anywhere that isn't the patient.
         let clear = std.f32.abs(p.x) > 0.245 || p.z > 0.27 || p.y > 0.23
         if r.physical && r.target.action == OP_LIFT && (inside || clear) {
+            let out = r.loose_slot()
             r.eject(j,r.parts[j].pos,hand.vel)
+            if hand.vel.length() > 0.75 { r.flying = out.to_u32(); r.airborne = 0.0 }
             r.monitor.leak += 0.38
             r.hands[i].cargo = NONE
             r.hands[i].job = false

@@ -32,13 +32,33 @@ for(const [name,fingers] of devices)for(const left of [false,true]){
       let presses=0
       const capture=h.capture;h.capture=(s,x)=>{capture?.(s,x);if(s.state[59]===1){presses++;s.pause(presses%2===1)}}
       const order=h.orientation({pause:toggled})
-      assert.deepEqual(order,Array.from({length:18},(_,i)=>i+1).filter(n=>!fingers||n!==16))
+      assert.deepEqual(order,Array.from({length:18},(_,i)=>i+1))
       assert.equal(presses,2,'the menu opens and closes once')
       assert.equal(s.get('result'),1)
       assert.deepEqual([settle(p,s).win,p.oriented,p.cash,p.wins,Object.keys(p.records).length],[true,true,0,0,0],'qualifies without paying')
     })
   })
 }
+test('bare hands can leave the table, turn round and come back without a thumbstick',()=>{
+  const p=profile({settings:{turn:0}})
+  play(options(p,{id:0,seed:4}),{fingers:true},(s,h)=>{
+    h.run(30)
+    const a=()=>s.state,from=[a()[387],a()[388]]
+    h.leap(1.45,.3)
+    assert.ok(Math.hypot(a()[387]-1.45,a()[388]-.3)<.3,'lands where the finger pointed, not at '+[a()[387],a()[388]])
+    // A thumb leaned to one side turns the room, once.
+    const turned=()=>a()[425]!==undefined&&a()[434]
+    const yaw=turned();h.lean(1);assert.ok(Math.abs(turned()-yaw)>.4,'a leaning thumb turns')
+    h.lean(-1);assert.ok(Math.abs(turned()-yaw)<.05,'and turns back')
+    h.leap(...from)
+    assert.ok(Math.hypot(a()[387]-from[0],a()[388]-from[1])<.3,'and gets back')
+    // A hand at work over the patient never moves anybody, whatever shape it makes.
+    const still=[a()[387],a()[388]]
+    h.reach(1,h.world(.05,.12,0));h.shape(1,{index:0,rest:1,thumb:1,q:h.upright(1,0,-.5)},.2);h.run(40)
+    h.shape(1,{index:1,rest:1,thumb:0,q:h.upright(1,0,-.5)},.12);h.run(20);h.hand[1].sign=null;h.run(10)
+    assert.ok(Math.hypot(a()[387]-still[0],a()[388]-still[1])<.02)
+  })
+})
 test('orientation waits. Doing nothing never finishes a lesson, harms Bert or ends the case',()=>{
   play(lesson(profile()),{},(s,h)=>{
     h.reach(0,h.world(-.3,-.1,.3));h.reach(1,h.world(.3,-.1,.3))
@@ -95,4 +115,50 @@ test('throwing, floor pickup, bracing and pointing from afar',()=>{
     s.flat(h.t+1,1/60)
     assert.notEqual(s.get('rightTool'),BARE)
   })
+})
+for(const [name,fingers] of devices)test('a crashing patient can be beaten back to life with '+name,()=>{
+  for(const [drain,kind] of [['blood',1],['sleep',2]])play(options(veteran(),{id:22,mode:0,seed:8}),{fingers},(s,h)=>{
+    // Do nothing until something gives.
+    h.away(0);h.away(1)
+    for(let i=0;i<72*400&&!s.state[400]&&!s.get('result');i++)h.run()
+    assert.ok(s.state[400]>0,'neglect stops the patient before it ends the case')
+    assert.equal(s.get('result'),0)
+    const need=s.state[402];assert.ok(need>=3)
+    h.pound()
+    assert.equal(s.state[400],0,'fists bring them back')
+    assert.equal(s.get('result'),0)
+    assert.ok(Math.min(s.get('blood'),s.get('oxygen'),s.get('sleep'))>=20)
+    assert.ok(drain&&kind)
+  })
+})
+test('waving over the patient is not a rescue, and time does run out',()=>{
+  play(options(veteran(),{id:22,mode:0,seed:8}),{},(s,h)=>{
+    h.away(0);h.away(1)
+    while(!s.state[400])h.run()
+    const need=s.state[402]
+    for(let k=0;k<4;k++){h.reach(1,h.world(.15,.22,.02),{speed:.4});h.reach(1,h.world(-.15,.22,.02),{speed:.4})}
+    assert.equal(s.state[402],need)
+    h.run(72*18)
+    assert.ok(s.get('result')>1)
+  })
+})
+for(const [name,fingers] of devices)test('a burst artery closes under a finger with '+name+', and costs blood without one',()=>{
+  const lost=[]
+  for(const help of [true,false]){
+    let seen=0,after=0
+    for(let seed=1;seed<12&&!seen;seed++)play(options(veteran(),{id:18,mode:0,seed}),{fingers},(s,h)=>{
+      const plug=h.plug.bind(h);h.plug=()=>false
+      while(!s.get('result')&&!s.state[405])h.step()
+      if(s.get('result'))return
+      seen=1;h.fix()
+      const before=s.get('blood')
+      if(help){plug();assert.equal(s.state[405],0)}
+      else h.run(72*6)
+      h.run(72*2)
+      after=before-s.get('blood')
+    })
+    assert.ok(seen,'some patient bursts something')
+    lost.push(after)
+  }
+  assert.ok(lost[1]>lost[0]+3,'ignoring it costs '+lost)
 })

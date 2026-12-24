@@ -23,7 +23,8 @@ export class Hands{
     this.hand=[-1,1].map(k=>({at:[k*.24,eye-.42,-.24],q:tilt(.5),grab:0,trigger:0,menu:0,flat:false,point:false,last:null}))
     this.run(3)
   }
-  get a(){return this.s.state}
+  // Wasm memory can grow in the middle of a step, which replaces the state array.
+  get a(){return this.live??=new Proxy({},{get:(_,k)=>k==='slice'?(...r)=>this.s.state.slice(...r):this.s.state[k]})}
   get main(){return this.s.settings.left?0:1}
   world(x,y,z){const a=this.a;return [a[60]+x,a[61]+y,a[62]+z]}
   pose(p,j,at,q){p.set(at,j);p.set(q,j+3)}
@@ -53,6 +54,7 @@ export class Hands{
   // The same synthetic hand Blood XR tests its own gesture recognizer with.
   joints(p,j,h,side){
     p[j+abi.HAND_KIND]=abi.HAND_TRACKED_HAND;p[j+abi.HAND_TRACKED]=abi.TRACKED_GRIP|abi.TRACKED_JOINTS
+    if(h.sign){this.signing(p,j,h,side);return}
     const shut=h.grab||h.trigger
     const index=h.flat?0:h.point?.02:.4,rest=h.flat?0:h.point?.95:.3,gap=h.flat?.8:shut?.08:.6
     // For the menu the fingers point up and the palm faces the player.
@@ -72,6 +74,63 @@ export class Hands{
     })
     const base=[-.03,-.01,-.02],end=flat?[-.075,-.01,-.09]:add(tip,[0,-gap*.095,0])
     for(let k=0;k<4;k++)put(1+k,lerp(base,end,k/3))
+  }
+  // An L or a raised thumb: how curled the index and the rest are, and how far out the thumb is.
+  signing(p,j,h,side){
+    const {index,rest,thumb,q}=h.sign
+    const put=(k,v)=>{const at=j+abi.HAND_JOINTS+k*abi.JOINT_STRIDE;this.pose(p,at,add(h.at,spin(q,[v[0]*side,v[1],v[2]])),q);p[at+7]=.008}
+    put(0,[0,0,0])
+    ;[-.03,0,.02,.04].forEach((x,i)=>{
+      let v=[x,0,-.095],angle=0
+      put(5+i*5,[x,0,-.03]);put(6+i*5,v)
+      ;[[1.4,.045],[1.7,.027],[.8,.022]].forEach(([bend,length],k)=>{
+        angle+=bend*(i?rest:index);v=add(v,[0,-Math.sin(angle)*length,-Math.cos(angle)*length]);put(7+i*5+k,v)
+      })
+    })
+    const end=lerp([-.022,-.03,-.085],[-.115,0,-.05],thumb)
+    for(let k=0;k<4;k++)put(1+k,lerp([-.02,-.01,-.02],end,k/3))
+  }
+  // Ease a hand from one sign to another, the way fingers move.
+  shape(i,to,seconds=.2){
+    const h=this.hand[i],from=h.sign||{index:.25,rest:.3,thumb:.1,q:to.q},n=Math.round(seconds*this.rate)
+    for(let k=1;k<=n;k++){
+      const t=k/n,u=t*t*(3-2*t)
+      h.sign={index:from.index+(to.index-from.index)*u,rest:from.rest+(to.rest-from.rest)*u,thumb:from.thumb+(to.thumb-from.thumb)*u,q:to.q}
+      this.frame()
+    }
+  }
+  // Palm inward, thumb on top. Points along yaw and pitch, rolled clockwise by roll.
+  upright(i,yaw,pitch,roll=0){
+    const mul=([x,y,z,w],[a,b,c,d])=>[w*a+x*d+y*c-z*b,w*b-x*c+y*d+z*a,w*c+x*b-y*a+z*d,w*d-x*a-y*b-z*c]
+    const about=(axis,t)=>[0,1,2].map(k=>k===axis?Math.sin(t/2):0).concat(Math.cos(t/2))
+    return mul(mul(about(1,yaw),about(0,pitch)),about(2,-(i?1:-1)*Math.PI/2-roll))
+  }
+  // Bare hands have no stick. Make an L, point it at the floor and close the hand.
+  leap(x,z,i=1-this.main){
+    const h=this.hand[i],a=this.a,back=[...h.at]
+    this.reach(i,add(this.world(i?.34:-.34,.30,.32),[a[387]-a[60],0,a[388]-a[62]-.455]),{near:.03,speed:2})
+    let yaw=0,pitch=0
+    for(let n=0;n<12;n++){
+      const tip=[...a.slice(374+3*i,377+3*i)],dx=x-tip[0],dz=z-tip[2],far=Math.hypot(dx,dz)
+      yaw=Math.atan2(-dx,-dz)
+      let best=9
+      for(let t=-1.35;t<.4;t+=.01){
+        const up=7*Math.sin(t),time=(up+Math.sqrt(up*up+19.6*tip[1]))/9.8,miss=Math.abs(7*Math.cos(t)*time-far)
+        if(miss<best){best=miss;pitch=t}
+      }
+      this.shape(i,{index:0,rest:1,thumb:1,q:this.upright(i,yaw,pitch)},n?.05:.25)
+    }
+    this.run(Math.round(.3*this.rate))
+    this.shape(i,{index:1,rest:1,thumb:0,q:this.upright(i,yaw,pitch)},.12);this.run(10)
+    h.sign=null;h.at=back;this.run(20)
+  }
+  // Raise a thumb, then lean it to turn that way.
+  lean(way,i=1-this.main){
+    const h=this.hand[i],back=[...h.at],a=this.a
+    this.reach(i,add(this.world(i?.34:-.34,.30,.32),[a[387]-a[60],0,a[388]-a[62]-.455]),{near:.03,speed:2})
+    this.shape(i,{index:1,rest:1,thumb:1,q:this.upright(i,0,0)},.2);this.run(Math.round(.3*this.rate))
+    this.shape(i,{index:1,rest:1,thumb:1,q:this.upright(i,0,0,way*.9)},.15);this.run(12)
+    h.sign=null;h.at=back;this.run(12)
   }
   run(n=1){for(let i=0;i<n;i++)this.frame()}
   wait(test,seconds=5,what='condition'){
@@ -110,7 +169,10 @@ export class Hands{
   }
   away(i){this.reach(i,this.world(i?.30:-.30,.30,.24),{near:.03,speed:2})}
   take(i=this.main){
-    this.wait(()=>this.a[357]!==99,4,'the nurse')
+    // A flood can start between one look and the next. She only passes tools once it is dealt with.
+    const flood=()=>this.a[11]===7&&this.a[52+i]===6
+    this.wait(()=>this.a[357]!==99||flood(),4,'the nurse')
+    if(flood()){this.fix();this.wait(()=>this.a[357]!==99,4,'the nurse again')}
     const tool=this.a[357]
     // The arm is still on its way, so follow the handle rather than where it was.
     this.reach(i,()=>[...this.a.slice(358,361)],{near:.02,speed:1.6})
@@ -134,7 +196,7 @@ export class Hands{
     // Nearest hand, unless it's the one with the knife in it.
     const side=Number(key>3),free=this.a[52+side]===BARE?side:1-side
     if(id===3){this.run(4);this.take();return}
-    if(key===7){this.take();const i=this.main;this.reach(i,this.world(0,.05,.05),{tip:true});this.wait(this.fixed,4,'the flood');return}
+    if(key===7){const i=this.main;if(this.a[52+i]!==6)this.take();this.reach(i,this.world(0,.05,.05),{tip:true});this.wait(this.fixed,4,'the flood');return}
     if(key===9){
       const p=this.world(0,.24,-.273)
       this.reach(free,add(p,[.34,0,0]),{speed:2,near:.03})
@@ -143,13 +205,39 @@ export class Hands{
     }
     this.push(key,free)
   }
+  // A fingertip on a burst artery, for as long as it takes. Whichever hand is empty.
+  plug(){
+    const a=this.a
+    if(!a[405])return false
+    const i=a[52+1-this.main]===BARE?1-this.main:this.main
+    if(a[52+i]!==BARE)this.release(i)
+    this.reach(i,()=>this.world(a[406],a[407]+.01,a[408]),{near:.012,speed:1.6,stop:()=>!a[405]})
+    this.wait(()=>!a[405],3,'the artery to close')
+    this.away(i)
+    return true
+  }
+  // Fists. On the chest of anyone who has stopped, or the head of anyone who has started.
+  pound(){
+    const a=this.a,i=a[52+this.main]===BARE?this.main:1-this.main
+    if(!a[400])return false
+    for(let k=0;k<24&&a[400]&&!a[10];k++){
+      const p=a[400]===2?[0,.10,-.38]:[0,.06,.02]
+      this.reach(i,this.world(p[0],p[1]+.20,p[2]),{near:.02,speed:1.8})
+      this.run(3)
+      this.reach(i,this.world(p[0],p[1]-.04,p[2]),{near:.03,speed:1.5})
+    }
+    this.away(i)
+    return true
+  }
   // One step of the chart, the way a person would do it.
-  step(){
+  step(again=true){
     const a=this.a,act=a[18],id=a[16],m=this.main,o=1-m
     const live=()=>a[16]===id&&!a[10]
     const path=Array.from({length:a[22]},(_,i)=>[...a.slice(80+3*i,83+3*i)])
     const guide=()=>[a[64],a[65],a[66]]
+    if(a[400])this.pound()
     if(a[11])this.fix()
+    if(a[405])this.plug()
     if([2,12,15,16].includes(act)){
       this.release(m)
       for(let k=0;k<3&&live();k++){
@@ -198,6 +286,8 @@ export class Hands{
       if(!a[10])this.reach(m,add(this.pinch(m),[0,.09,.03]),{speed:1.6,near:.02})
     }
     this.run(4)
+    // Trouble may have locked the tools halfway through. Nobody finishes on the first try every time.
+    if(a[16]===id&&!a[10]&&again)return this.step(false)
     if(a[16]===id&&!a[10])throw Error('Stuck. '+this.report())
   }
   menu(i=1-this.main){
@@ -262,7 +352,9 @@ export class Hands{
     lesson(13);this.step();passed(13)
     lesson(14);this.fix();passed(14)
     lesson(15);this.menu();pause?.();this.run(6);resume?.();this.menu();passed(15)
-    if(!this.fingers){lesson(16);this.walk(1.52,-.92);this.wait(()=>a[392],2,'the far mark');this.walk(a[60],a[62]+.455);passed(16)}
+    lesson(16)
+    const go=(x,z)=>this.fingers?this.leap(x,z):this.walk(x,z)
+    this.fingers?go(1.4,.25):go(1.52,-.92);this.wait(()=>a[392],2,'the far mark');go(a[60],a[62]+.455);passed(16)
     lesson(17);this.take();passed(17)
     lesson(18);this.step()
     return order

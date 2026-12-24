@@ -35,6 +35,7 @@ struct Game {
     mitts: Vec<Mitts> = []
     nurse: Nurse
     guide: Guide
+    pops: Pops
     cards: Cards
     lesson: Lesson = Lesson {}
     eye: math.Vec3 = math.Vec3 { x:0.0,y:1.36,z:0.0 }
@@ -52,6 +53,8 @@ struct Game {
     veil: bxr.interact.Shade
     /// Seconds to stay dark before a new room is shown.
     dawn: f32 = 0.0
+    /// A fist has to come up again before it can come down.
+    struck: [bool;2] = [true;2]
     /// What each empty hand was touching a moment ago.
     felt: [u32;2] = [NONE;2]
 }
@@ -72,11 +75,12 @@ fn new_game(mut w: bxr.World, opt: Options) -> Game {
     for _ in 0..2u64 { mitts.push(Mitts.new(mut w,shapes,pal.paint)) }
     let nurse = Nurse.new(mut w,pal)
     let guide = Guide.new(mut w,pal,shapes)
+    let pops = Pops.new(mut w,pal)
     let cards = Cards.new(mut w,pal)
     let mark = w.spawn(pal.ring,pal.ink,math.Vec3.ZERO)
     w.set_shown(mark,false)
     let veil = bxr.interact.Shade.new(mut w)
-    let g = Game { mark,veil,round,pal,theatre,specimens,effects,hardware,mitts,nurse,guide,cards,tracking:bxr.input.Tracker.new(),locomotion }
+    let g = Game { mark,veil,round,pal,theatre,specimens,effects,hardware,mitts,nurse,guide,pops,cards,tracking:bxr.input.Tracker.new(),locomotion }
     g.pin = pool(mut w,pal.dot,pal.ink,2)
     g.controls[8] = 1.0
     g.controls[9] = 1.0
@@ -176,12 +180,14 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
         let ask = g.lesson.id == L_TABLE && g.lesson.cheer <= 0.0 && sine(g.lesson.clock*5.0) > 0.0
         color(mut w,g.theatre.rail,if g.fit.held != NONE { AMBER } else if g.rail_near || ask { MINT } else { 0x2b6f70 })
     }
+    g.theatre.face.animate(mut w,g.round,g.bench,if g.xr { g.eye } else { f.head.pos },sat(g.controls[47]),f.dt)
     g.specimens.animate(mut w,g.round,g.bench)
     g.effects.liquid(mut w,g.round,g.bench)
     g.effects.guide(mut w,g.round,g.bench,g.controls[36] > 0.0)
     g.scrub(mut w,f.dt)
     g.draw_tools(mut w,f.dt)
     g.demonstrate(mut w,f.dt)
+    g.pops.animate(mut w,g.round,g.bench,if g.xr { g.eye } else { f.head.pos },!g.xr,f.dt)
     g.floor_marks(mut w)
     g.exhibit(mut w)
     if !g.xr {

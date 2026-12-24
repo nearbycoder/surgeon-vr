@@ -78,15 +78,54 @@ pub struct Monitor {
     pub bonus: f32 = 0.0
     pub reaction: f32 = 0.0
     pub calm: bool = false
+    /// Zero on a meter is not the end yet. FLATLINE and AWAKE can both be argued with.
+    pub code: u32 = 0
+    pub code_time: f32 = 0.0
+    pub thumps: u32 = 0
+    pub codes: u32 = 0
+    pub cause: u32 = 0
+    /// Clean steps in a row, and what they have earned.
+    pub streak: u32 = 0
+    pub longest: u32 = 0
+    pub tips: u32 = 0
+    /// Extra blood going out of a burst artery, per second.
+    pub gush: f32 = 0.0
+    /// Seconds of peace after a rescue.
+    pub grace: f32 = 0.0
+    pub temper: Temper = Temper {}
+}
+
+pub const FLATLINE: u32 = 1
+pub const AWAKE: u32 = 2
+
+/// What sort of patient this is. Rates multiply the arcade meters.
+@derive(Copy)
+pub struct Temper {
+    pub blood: f32 = 1.0
+    pub air: f32 = 1.0
+    pub sleep: f32 = 1.0
+    /// The trouble this body plan gets into more than any other. 0 has no favourite.
+    pub habit: u32 = 0
+    /// How hard they kick when it hurts.
+    pub thrash: f32 = 1.0
+}
+
+pub fn temper(species: u32) -> Temper {
+    if species == BODY_ZOMBIE { return Temper { blood:0.42,air:0.40,sleep:1.55,habit:5,thrash:0.7 } }
+    if species == BODY_ALIEN { return Temper { blood:0.90,air:1.55,sleep:0.80,habit:10,thrash:0.9 } }
+    if species == BODY_ROBOT { return Temper { blood:0.80,air:0.45,sleep:0.70,habit:6,thrash:0.5 } }
+    if species == BODY_BEAST { return Temper { blood:0.72,air:1.10,sleep:1.70,habit:8,thrash:2.1 } }
+    if species == BODY_WRAITH { return Temper { blood:0.60,air:0.60,sleep:1.20,habit:9,thrash:0.6 } }
+    Temper {}
 }
 
 pub fn Monitor.new(c: Chart, opt: Options, mut dice: anatomy.Dice) -> Monitor {
     let base = profile(c.species).bpm + dice.signed() * 6.0
     let difficulty = if opt.mode == DAILY { 1 } else { opt.difficulty }
     let risk: f32 = if difficulty == 0 { 0.54 } else if difficulty == 2 { 1.42 } else { 1.0 }
-    let m = Monitor { base, bpm: base, risk, until: 24.0 + dice.next()*16.0 }
+    let m = Monitor { base, bpm: base, risk, temper: temper(c.species), until: 24.0 + dice.next()*16.0 }
     if opt.mode == CAREER {
-        m.risk *= 0.77 + 0.078 * c.ward.to_f32()
+        m.risk *= 0.95 + 0.10 * c.ward.to_f32()
         if opt.id == 0 { m.until = 85.0; m.risk *= 0.72 }
         if opt.unit >= 2 { m.bags += 1 }
         if opt.unit >= 3 { m.risk *= 0.88 }
@@ -144,6 +183,15 @@ pub fn Monitor.resolve(mut m: Monitor) {
 }
 
 pub fn Monitor.station(mut m: Monitor, button: u32, opt: Options) -> bool {
+    if m.code == AWAKE && button == 2 { m.gas_wait = 15.0; m.revive(); return true }
+    if m.code == FLATLINE {
+        // The right switch does half the work. The rest is elbow grease.
+        if button == 3 && m.cause == EMPTY && m.bags > 0 { m.bags -= 1 }
+        else if button != 1 || m.cause != AIRLESS || m.air_wait > 0.0 { return false }
+        else { m.air_wait = 12.0 }
+        m.thumps = if m.thumps > 3 { m.thumps - 2 } else { 1 }
+        return true
+    }
     let clears = button != 0 && response(m.incident) == button
     if button == 1 {
         if m.air_wait > 0.0 && !clears { return false }
@@ -191,7 +239,9 @@ pub fn Monitor.events_step(mut m: Monitor, opt: Options, dt: f32, mut dice: anat
         if m.until <= 0.0 {
             let next = 1 + (dice.next() * (INCIDENT_COUNT-1).to_f32()).to_u32() % (INCIDENT_COUNT-1)
             if next == m.last { next = 1 + next % (INCIDENT_COUNT-1) }
-            m.until = 20.0 + 16.0 * dice.next()
+            // Trouble comes faster the longer the patient is open.
+            m.until = (20.0 + 16.0 * dice.next()) * (1.0 - 0.10*std.num.min(m.events,4).to_f32())
+            if m.temper.habit > 0 && m.events % 3 == 1 && m.last != m.temper.habit { next = m.temper.habit }
             if opt.mode == CHAOS { m.until = 4.2 + dice.next() * 3.1 }
             if opt.mode == BLACKOUT { next = 1; m.until = 7.5 + dice.next() * 4.0 }
             if opt.mode == LAB && m.events % 2 == 0 { next = 6 }
@@ -229,6 +279,24 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
     m.shocked = std.f32.max(0.0, m.shocked - dt)
     m.air_wait = std.f32.max(0.0, m.air_wait - dt)
     m.gas_wait = std.f32.max(0.0, m.gas_wait - dt)
+    if m.code != 0 {
+        // Everything else waits while somebody jumps on the patient's chest.
+        m.code_time -= dt
+        m.stress = 1.0
+        m.bpm = if m.code == AWAKE { 168.0 + 9.0*std.f32.sin(m.elapsed*7.0) } else { 0.0 }
+        m.pressure = if m.code == AWAKE { 190.0 } else { 12.0 }
+        if m.code == AWAKE {
+            m.phase += dt * m.bpm / 60.0
+            if m.phase >= 1.0 { m.phase -= 1.0; m.beat = true }
+        }
+        if m.timed {
+            m.timer = std.f32.max(0.0, m.timer - dt)
+            if m.timer <= 0.0 { m.result = TIMEOUT }
+        }
+        if m.code_time <= 0.0 { m.result = m.cause }
+        return
+    }
+    m.grace = std.f32.max(0.0, m.grace - dt)
     m.stress = std.f32.max(0.0, m.stress - dt * 0.069)
     m.events_step(opt, dt, mut dice)
     let panic = m.stress + (1.0 - m.sleep * 0.01) * 0.28
@@ -237,12 +305,14 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
     if m.phase >= 1.0 { m.phase -= 1.0; m.beat = true }
     m.pressure = std.f32.max(1.0, 21.0 + m.blood * 0.94 + panic * 24.0 + (1.0 - m.phase) * 4.0)
     m.leak = std.f32.max(0.0, m.leak - dt * 0.038)
-    let loss = (m.leak + exposure * 0.088) * (1.0 - 0.12 * opt.perk(1))
+    let loss = (m.leak + m.gush + exposure * 0.088) * (1.0 - 0.12 * opt.perk(1))
     // Track untreated spill separately from the player's visual effects.
     m.spill = std.f32.min(9.0,m.spill + loss * dt * 0.31)
-    m.blood = std.f32.max(0.0, m.blood - loss * dt * m.risk)
-    m.sleep = std.f32.max(0.0, m.sleep - (0.62 + panic*0.32) * dt * m.risk)
-    m.oxygen = std.f32.max(0.0, m.oxygen - (0.47 + m.leak*0.25 + panic*0.36) * dt * m.risk)
+    if m.grace <= 0.0 {
+        m.blood = std.f32.max(0.0, m.blood - loss * dt * m.risk * m.temper.blood)
+        m.sleep = std.f32.max(0.0, m.sleep - (0.62 + panic*0.32) * dt * m.risk * m.temper.sleep)
+        m.oxygen = std.f32.max(0.0, m.oxygen - (0.47 + m.leak*0.25 + panic*0.36) * dt * m.risk * m.temper.air)
+    }
     if m.oxygen < 25.0 && opt.perk(5) > 0.0 { m.oxygen = 84.0 }
     if m.sleep < 24.0 && opt.perk(6) > 0.0 { m.sleep = 83.0 }
     if opt.mode == SANDBOX {
@@ -256,9 +326,37 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
         m.timer = std.f32.max(0.0, m.timer - dt)
         if m.timer <= 0.0 { m.result = TIMEOUT }
     }
-    if m.oxygen <= 0.0 { m.result = AIRLESS }
-    if m.sleep <= 0.0 { m.result = AWOKE }
-    if m.blood <= 0.0 { m.result = EMPTY }
+    if m.result != RUNNING { return }
+    if m.blood <= 0.0 { m.crash(EMPTY) }
+    else if m.oxygen <= 0.0 { m.crash(AIRLESS) }
+    else if m.sleep <= 0.0 { m.crash(AWOKE) }
+}
+
+/// A meter has run out. There is a little time to do something undignified about it.
+pub fn Monitor.crash(mut m: Monitor, cause: u32) {
+    m.cause = cause
+    m.code = if cause == AWOKE { AWAKE } else { FLATLINE }
+    m.code_time = std.f32.max(8.0, 16.0 - 3.0*m.codes.to_f32())
+    m.thumps = (if m.code == AWAKE { 3u32 } else { 5u32 }) + std.num.min(m.codes*2,6)
+    m.codes += 1
+    m.streak = 0
+    m.incident = 0
+    m.event_time = 0.0
+    m.until = std.f32.max(m.until, 9.0)
+}
+
+pub fn Monitor.revive(mut m: Monitor) {
+    m.code = 0
+    m.thumps = 0
+    m.blood = std.f32.max(m.blood, 46.0)
+    m.oxygen = std.f32.max(m.oxygen, 62.0)
+    m.sleep = std.f32.max(m.sleep, 62.0)
+    m.leak *= 0.25
+    m.grace = 4.0
+    m.stress = 0.35
+    m.saves += 1
+    m.mistakes += 1
+    m.bonus = 0.65
 }
 
 pub fn Monitor.discharge(mut m: Monitor, c: Chart, opt: Options) {
@@ -271,7 +369,7 @@ pub fn Monitor.discharge(mut m: Monitor, c: Chart, opt: Options) {
     let value = (m.satisfaction + m.recovery) / 2
     m.grade = if value >= 89 { 3 } else if value >= 67 { 2 } else { 1 }
     let speed = std.f32.max(0.0, c.count.to_f32()*18.0 - m.elapsed)
-    m.score = 85*c.count + value*6 + (speed*4.0).to_u32() + 35*m.saves + m.timer.to_u32()*2
-    m.cash = 135 + c.ward * 55 + c.count * 25 + value + opt.perk(11).to_u32()*85
+    m.score = 85*c.count + value*6 + (speed*4.0).to_u32() + 35*m.saves + m.timer.to_u32()*2 + m.tips*3
+    m.cash = 135 + c.ward * 55 + c.count * 25 + value + opt.perk(11).to_u32()*85 + m.tips
     m.rep = 8 + c.ward*2 + m.grade*3 + opt.perk(12).to_u32()*6
 }

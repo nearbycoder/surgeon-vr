@@ -91,8 +91,8 @@ fn Game.learned(g: Game) -> bool {
     }
 }
 
-/// Thumbsticks walk. Bare hands have none, so their lesson is skipped.
-fn Game.can_walk(g: Game) -> bool { g.controls[12] != 3.0 && !g.reach[0].joints && !g.reach[1].joints }
+/// Thumbsticks walk. Bare hands make an L and leap, unless they have asked only to walk.
+fn Game.can_walk(g: Game) -> bool { g.controls[12] != 3.0 && !(g.controls[12] == 1.0 && (g.reach[0].joints || g.reach[1].joints)) }
 
 fn Game.enrol(mut g: Game, id: u32) {
     let same = id < g.lesson.id
@@ -114,7 +114,7 @@ fn Game.teach(mut g: Game, dt: f32) {
     }
     let l = g.lesson
     l.clock += dt
-    if l.id == L_WALK && !l.opened && std.f32.hypot(g.eye.x-FAR_MARK.x,g.eye.z-FAR_MARK.z) < 0.38 {
+    if l.id == L_WALK && !l.opened && std.f32.hypot(g.eye.x-g.mark_at().x,g.eye.z-g.mark_at().z) < 0.38 {
         l.opened = true
         g.round.cue(SFX_CLEAR,v(0.0,0.3,-0.2),NONE,0.6)
     }
@@ -159,6 +159,9 @@ const SHOW_ARMS: u32 = 13
 const SHOW_LIFT: u32 = 14
 const SHOW_WALK: u32 = 15
 const SHOW_KEY: u32 = 16
+/// Both of these come before anything else the nurse had in mind.
+const SHOW_POUND: u32 = 18
+const SHOW_PLUG: u32 = 19
 
 @derive(Copy)
 struct Show {
@@ -209,9 +212,10 @@ fn caption(kind: u32) -> str {
         11 => "SLAP IT"
         12 => "HOLD IT HERE"
         14 => "HOLD AND LIFT"
-        15 => "WALK HERE"
+        15 => "GO HERE"
         16 => "PRESS B"
         17 => "PRESS Y"
+        19 => "FINGER HERE"
         _ => " "
     }
 }
@@ -228,7 +232,10 @@ fn Game.showing(g: Game) -> Show {
     if r.paused || r.monitor.result != RUNNING || g.lesson.cheer > 0.0 { return Show {} }
     let offered = g.nurse.tool != NONE && g.nurse.out > 0.75
     let take = Show { kind:SHOW_TAKE,from:g.nurse.grip,to:g.nurse.grip.add(v(0.0,0.04,0.10)) }
+    if r.monitor.code == FLATLINE { let at = b.world(v(0.0,0.09,-0.03)); return Show { kind:SHOW_POUND,from:at,to:at,urgent:true } }
+    if r.monitor.code == AWAKE { let at = b.world(b.button_at(2)); return Show { kind:SHOW_PRESS,from:at,to:at,urgent:true } }
     let id = r.monitor.incident
+    if r.artery.live && id == 0 { let at = b.world(r.artery.pos); return Show { kind:SHOW_PLUG,from:at,to:at,urgent:!r.artery.plugged } }
     if id > 0 {
         if id == 9 { return Show { kind:SHOW_SLAP,from:g.spook,to:g.spook,urgent:true } }
         if id == 7 || id == 3 { if offered { take.urgent = true; return take } }
@@ -257,7 +264,7 @@ fn Game.showing(g: Game) -> Show {
             return Show { kind:SHOW_KEY+(1-i).to_u32(),from:at,to:at,urgent:true }
         }
         16 => {
-            let at = if g.lesson.opened { v(b.center.x,0.95,b.center.z+0.455) } else { FAR_MARK.add(v(0.0,1.05,0.0)) }
+            let at = if g.lesson.opened { v(b.center.x,0.95,b.center.z+0.455) } else { g.mark_at().add(v(0.0,1.05,0.0)) }
             return Show { kind:SHOW_WALK,from:at,to:at,urgent:true }
         }
         _ => {}
@@ -290,7 +297,8 @@ fn Game.demonstrate(mut g: Game, mut w: bxr.World, dt: f32) {
     let lesson = g.lesson.id > 0 && g.lesson.id < L_DONE
     if s.kind != g.guide.kind { g.guide.kind = s.kind; g.guide.clock = 0.0; g.guide.glow = 0.0 }
     g.guide.clock += dt
-    let busy = g.guide.idle < (if lesson || g.cards.count > 0 { 0.9 } else { 9.0 })
+    let crisis = s.kind >= SHOW_POUND || g.round.monitor.code != 0
+    let busy = if crisis { g.guide.clock < 0.5 } else { g.guide.idle < (if lesson || g.cards.count > 0 { 0.9 } else { 9.0 }) }
     let arrow = wanted && s.kind != SHOW_NONE && s.kind != SHOW_RAISE && s.kind != SHOW_ARMS && s.kind != SHOW_PALM && s.kind != SHOW_TOSS && (s.urgent || lesson || g.guide.idle > 4.0)
     let at = if s.kind == SHOW_CARRY { s.to } else { s.from }
     visible(mut w,g.guide.arrow,arrow)
@@ -308,18 +316,18 @@ fn Game.demonstrate(mut g: Game, mut w: bxr.World, dt: f32) {
             color(mut w,g.guide.arrow,0xffc45e)
             // The words sit on the inside of the arrow, and clear of it.
             let tag = near.sub(way.scale(0.055)).add(v(0.0,0.030,0.0))
-            g.guide.label.set(mut w,caption(s.kind))
+            if s.kind == SHOW_POUND { g.guide.label.set_int(mut w,"HIT x",g.round.monitor.thumps.to_i64()) } else { g.guide.label.set(mut w,caption(s.kind)) }
             g.guide.label.place(mut w,bxr.input.Pose { pos:tag,rot:bxr.ui.facing(tag,g.eye) })
         } else {
-        let col: u32 = if g.round.monitor.incident > 0 { 0xff7a5c } else { 0xffc45e }
+        let col: u32 = if g.round.monitor.incident > 0 || crisis { 0xff7a5c } else { 0xffc45e }
         pose(mut w,g.guide.arrow,p,math.Quat.IDENTITY)
         color(mut w,g.guide.arrow,col)
-        g.guide.label.set(mut w,caption(s.kind))
+        if s.kind == SHOW_POUND { g.guide.label.set_int(mut w,"HIT x",g.round.monitor.thumps.to_i64()) } else { g.guide.label.set(mut w,caption(s.kind)) }
         let sign = p.add(v(0.0,0.088,0.0))
         g.guide.label.place(mut w,bxr.input.Pose { pos:sign,rot:bxr.ui.facing(sign,g.eye) })
         }
     }
-    let show = wanted && s.kind != SHOW_NONE && s.kind != SHOW_WALK && s.kind < SHOW_KEY && !busy
+    let show = wanted && s.kind != SHOW_NONE && s.kind != SHOW_WALK && (s.kind < SHOW_KEY || s.kind >= SHOW_POUND) && !busy
     g.guide.glow = sat(g.guide.glow+(if show { dt*2.4 } else { -dt*5.0 }))
     if g.guide.glow <= 0.0 || s.kind == SHOW_NONE {
         for m in g.guide.ghosts { m.hide(mut w) }
@@ -349,8 +357,16 @@ fn Game.ghosts(g: Game, mut w: bxr.World, s: Show) {
         let fist: f32 = 0.0
         let tip = false
         match s.kind {
-            1 | 10 => {
-                let u = ease(t,0.12,0.45)*(1.0-ease(t,0.60,0.86))
+            18 => {
+                // Up, and down hard.
+                let u = 0.5+0.5*cosine(t*TAU*4.0)
+                at = s.from.add(v(0.02*side,0.03+0.16*u*u,0.05))
+                fist = 1.0
+                pinch = 1.0
+                turn = rx(-0.30).mul(rz(-1.25*side))
+            }
+            1 | 10 | 19 => {
+                let u = ease(t,0.12,0.45)*(if s.kind == SHOW_PLUG { 1.0 } else { 1.0-ease(t,0.60,0.86) })
                 at = s.from.add(v(0.03*side,0.075,0.105).scale(1.0-u)).sub(v(0.0,0.012*u,0.0))
                 fist = 1.0
                 tip = true
@@ -426,6 +442,8 @@ fn Game.ghosts(g: Game, mut w: bxr.World, s: Show) {
         let bones = Bones.posed(k,at,turn,pinch,fist)
         if tip { bones.shift(at.sub(bones.p[9])) }
         m.wear(mut w,bones,k)
+        // A ghost has no arm to put in a sleeve.
+        visible(mut w,m.cuff,false)
         m.tint(mut w,bxr.rgba(0.30,1.0,0.86,g.guide.glow*(if both || s.kind == SHOW_PALM { 0.9 } else { fade*0.9 })))
     }
 }

@@ -3,7 +3,7 @@
 import {spawn} from 'node:child_process'
 import {blood,build,root} from './build.mjs'
 
-const headless=['career','wasm','hands','controllers','fingers','fit'].map(n=>'tests/'+n+'.test.mjs')
+const headless=['career','wasm','hands','controllers','fingers','fit','bedside'].map(n=>'tests/'+n+'.test.mjs')
 const node=(...args)=>new Promise((done,fail)=>spawn(process.execPath,args,{cwd:root,stdio:'inherit'})
   .on('error',fail).on('exit',code=>code?fail(Error(args.join(' ')+' failed')):done()))
 build()

@@ -153,7 +153,16 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     hand.time = if p.held { hand.time + dt } else if up { hand.time } else { 0.0 }
     if !p.held { hand.waiting = false }
     let kg: f32 = if hand.tool == BARE { 0.0 } else { instrument(hand.tool).kg }
-    let rate = (38.0 + r.opt.perk(2)*5.0 + (if p.steady { 9.0 } else { 0.0 })) / (1.0 + kg * 2.8)
+    let over = hand.tool != BARE && std.f32.abs(p.pos.x) < 0.20 && std.f32.abs(p.pos.z) < 0.20 && hand.tip.y < 0.105
+    let motor = hand.tool == OP_SAW || hand.tool == OP_DRILL || hand.tool == OP_DRAIN || hand.tool == OP_LASER || hand.tool == OP_SCAN || hand.tool == OP_PULSE || hand.tool == OP_IMPLANT
+    let on: f32 = if p.held && motor && hand.cool <= 0.0 { 1.0 } else { 0.0 }
+    // Big motors take a moment to spin up, and longer to stop.
+    hand.run += (on-hand.run)*sat(dt*(if on > 0.0 { 9.0 } else { 4.5 }))
+    hand.load += ((if p.held && over { r.grain(hand.tool,p.pos) } else { 0.0 })-hand.load)*sat(dt*16.0)
+    hand.kick = std.f32.max(0.0,hand.kick-dt*7.5)
+    // Teeth in bone turn slower, and you can hear it.
+    hand.spin += dt*hand.run*(1.0-0.42*hand.load)
+    let rate = (38.0 + r.opt.perk(2)*5.0 + (if p.steady { 9.0 } else { 0.0 })) / (1.0 + kg * 2.8) * (1.0-0.60*hand.load)
     if !x.active || down || hand.grace <= 0.0 {
         hand.tip = p.pos
         hand.vel = math.Vec3.ZERO
@@ -165,6 +174,8 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
         hand.rot = hand.rot.slerp(p.rot,blend)
         hand.vel = anatomy.bounded(hand.tip.sub(last).scale(1.0/std.f32.max(dt,0.001)),4.0)
     }
+    // The hand can sink into a patient. The instrument in it stops where they start.
+    if p.direct && hand.tool != BARE && hand.cargo == NONE { hand.tip.y = std.f32.max(hand.tip.y,r.surface(hand.tip)) }
     hand.pressure += ((if p.held { p.strength } else { 0.0 }) - hand.pressure) * sat(dt*21.0)
     hand.grace = if x.active { 0.18 } else { std.f32.max(0.0,hand.grace - dt) }
     r.hands[i] = hand
@@ -176,7 +187,17 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
         }
         return
     }
+    if !x.held { r.hands[i].plug = false }
+    if r.monitor.code != 0 {
+        if up && hand.cargo != NONE { r.drop(h) }
+        // A mouse or a finger on glass has no fist. A click on the patient will do.
+        if down && !p.direct && r.lands(p.pos) { let _ = r.thump(p.pos,h) }
+        r.hands[i].waiting = x.held
+        return
+    }
     if blocked || (!x.held && !up) { return }
+    if r.artery.live && down && gap(p.pos,r.artery.pos) < 0.050 && gap(p.pos,r.artery.pos) < gap(p.pos,r.guide()) { r.hands[i].plug = true }
+    if r.hands[i].plug { return }
     if down || p.held { r.started = true }
     if down && hand.delay <= 0.0 && hand.tool != OP_PULSE && hand.tool != OP_DRAIN && hand.tool != BARE {
         r.cue(hand.tool,hand.tip,h,0.67)
@@ -250,6 +271,12 @@ pub fn Round.physics(mut r: Round, dt: f32) {
             let force: f32 = if incident == 9 { 0.24 } else { 0.069 }
             r.parts[j].vel.y += (1.0 + std.f32.sin(wave)) * force * 270.0 * dt
             r.parts[j].vel.x += std.f32.cos(wave)*9.0*dt
+        } else if j < 9 && r.chart.species == BODY_WRAITH && r.skin.spread > 0.5 {
+            // Nothing in a ghost is fastened down.
+            r.parts[j].vel.y += (0.020 + 0.014*std.f32.sin(r.clock*1.7+j.to_f32()*1.9))*300.0*dt
+        } else if j < 9 && r.chart.species == BODY_ZOMBIE && std.f32.sin(r.clock*0.9+j.to_f32()*2.4) > 0.985 {
+            r.parts[j].vel.x += 9.0*dt*std.f32.sin(j.to_f32()*7.0)
+            r.parts[j].vel.y += 11.0*dt
         }
         r.parts[j].step(dt,toward,facing,gravity)
     }
@@ -268,7 +295,10 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         let first = r.stage_id
         r.input(0,points[0],dt)
         if r.stage_id == first && r.monitor.result == RUNNING { r.input(1,points[1],dt) }
+        r.thumped = std.f32.max(0.0,r.thumped-dt)
+        if r.monitor.result == RUNNING { r.bleed(dt); r.watch_throw(dt) }
         let previous = r.monitor.events
+        let coded = r.monitor.codes
         // The first career chart waits for the first touch. Timed modes never do.
         if r.opt.lesson { r.monitor.rest(dt) }
         else if r.started || r.opt.mode != CAREER || r.opt.id != 0 {
@@ -276,6 +306,14 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         }
         if r.monitor.events != previous {
             r.cue(if r.monitor.incident == 9 { SFX_GHOST } else { SFX_ALARM },v(0.3,0.4,-0.42))
+        }
+        if r.monitor.codes != coded {
+            for h in 0..2u32 { r.cancel_grab(h) }
+            r.artery.live = false
+            r.artery.rest = 8.0
+            r.charging = NONE
+            r.path_owner = NONE
+            r.cue(SFX_ALARM,v(0.3,0.4,-0.42))
         }
         if r.monitor.result > RECOVERED { r.cue(SFX_FAIL,r.location) }
         if r.monitor.beat && r.monitor.result == RUNNING {

@@ -6,6 +6,7 @@ import {Stage} from './stage.js'
 import {Controls} from './controls.js'
 import {Hud} from './hud.js'
 import {audio} from './audio.js'
+import {Bedside} from './bedside.js'
 import {preferencesDialog,instructions} from './settings.js'
 import {checklist,lab,instrumentList,paused,discharge} from './sheets.js'
 import {openSession} from '../bxr/host/xr/session.js'
@@ -24,6 +25,7 @@ export class Game {
     this.serial=0
     this.stage=new Stage($('#room'))
     this.stage.ready.then(()=>this.lobby.xrState(),error=>{this.error=error;this.lobby.xrState()})
+    this.bedside=new Bedside()
     this.lobby=new Lobby(this)
     this.input=new Controls(this)
     this.hud=new Hud(this)
@@ -45,6 +47,7 @@ export class Game {
   resumeAudio(){
     const p=this.save.data.settings
     audio.set(p.mute?0:p.volume)
+    audio.tune(p.music)
     if(!p.mute&&!audio.active)audio.enable(true)
     else if(!p.mute&&audio.ctx?.state==='suspended')audio.unlock()
   }
@@ -77,6 +80,7 @@ export class Game {
       this.playing=true
       this.input.cancel()
       this.input.equip=this.input.main
+      this.bedside.begin(s)
       this.hud.refresh()
       this.stage.sim.camera.pitch=s.settings.pitch
       this.stage.flat(0,0)
@@ -151,7 +155,7 @@ export class Game {
       this.input.frame(Math.min(.06,dt))
       s.camera.pitch=s.settings.pitch
       this.stage.flat(t,dt)
-      audio.events(s,null)
+      this.bedside.step(s,t)
       this.hud.update(t)
       if(s.get('result')>0)this.finish()
       else this.raf=requestAnimationFrame(this.tick)

@@ -4,14 +4,14 @@ import {parts} from './catalog.js'
 import {Camera} from './sim.js'
 import {IN_WORDS,MATF_PROBE} from '../bxr/host/abi.js'
 
-export function trace(c,x,y,w,h,phase,tint='#61f0b6') {
+export function trace(c,x,y,w,h,phase,tint='#61f0b6',flat=false) {
   c.save()
   c.beginPath()
   for(let i=0;i<=w;i+=1.5){
     const a=(i/w*2.3-phase+3)%1
     const wave=(p,width)=>Math.max(0,1-Math.abs(a-p)*width)
     const amplitude=.09*wave(.10,17)-.15*wave(.236,38)+.86*wave(.28,32)-.38*wave(.317,25)+.19*wave(.51,10)
-    c.lineTo(x+i,y-amplitude*h)
+    c.lineTo(x+i,y-(flat?0:amplitude*h))
   }
   c.strokeStyle=tint;c.lineWidth=Math.max(1.25,h*.044)
   c.stroke();c.restore()
@@ -61,7 +61,7 @@ export class Monitor {
     c.fillStyle='#0b211d';c.fillRect(0,0,448,34)
     c.fillStyle='#c4ffe7'; c.font='500 17px Plex'
     c.fillText('ST. MERCY’S    /    '+(index<0?'MONITOR 03':a[52+index]===10?'ULTRASOUND':'ENDOSCOPE'),12,24)
-    c.fillStyle=a[11]?'#fa2435':'#47daa2';c.fillRect(415,12,17,9)
+    c.fillStyle=a[11]||a[400]?'#fa2435':'#47daa2';c.fillRect(415,12,17,9)
     if(index>=0) {
       const size=a[52+index]===11?this.capture(s,index,gl):0
       scope(c,s,index,0,35,448,251,size,gl?.gl.canvas)
@@ -74,13 +74,13 @@ export class Monitor {
       for(let i=15;i<309;i+=16) { c.moveTo(i,y);c.lineTo(i,y+63) }
       for(let i=0;i<5;i++){ c.moveTo(15,y+i*16);c.lineTo(303,y+i*16) }
       c.stroke()
-      if(j===0) trace(c,16,y+40,283,44,a[10]===6||!a[7]?time*1.106:a[5],col)
+      if(j===0) trace(c,16,y+40,283,44,a[10]===6||!a[7]?time*1.106:a[5],a[400]===1?'#ff4b52':col,a[400]===1)
       else{
         c.beginPath()
         for(let i=0;i<284;i+=2) {
           const t=i*.043-time*(j===1?4:1.65)
           const height=j===1?Math.sin(t)+.43*Math.cos(2*t):Math.sin(t*.71)*.85
-          c.lineTo(16+i,y+29-height*(a[10]>1&&a[10]<6?0:17))
+          c.lineTo(16+i,y+29-height*(a[10]>1&&a[10]<6||a[400]===1?0:17))
         }
         c.strokeStyle=col;c.lineWidth=2.5;c.stroke()
       }

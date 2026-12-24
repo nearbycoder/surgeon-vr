@@ -122,8 +122,12 @@ test "mistakes can lose a patient, sandbox patients always survive" {
         let r = Round.new(Options { mode })
         r.monitor.hurt(104.0)
         tick(mut r,math.Vec3.ZERO,true,3)
-        if mode == CAREER { assert r.monitor.result == EMPTY }
-        else { assert r.monitor.result == RUNNING }
+        assert r.monitor.result == RUNNING
+        if mode == SANDBOX { assert r.monitor.code == 0; continue }
+        // There is a moment to do something about it, and no more than that.
+        assert r.monitor.code == FLATLINE && r.monitor.cause == EMPTY
+        tick(mut r,RED,false,60*17)
+        assert r.monitor.result == EMPTY
     }
 }
 
@@ -262,4 +266,73 @@ test "the scrub nurse only hands over what a lesson is about" {
     }
     assert Lesson {}.issues()
     assert rehearsal().count == 5 && rehearsal().covered
+}
+
+test "a patient who stops can be thumped back, each time with more effort" {
+    let r = Round.new(Options {})
+    tick(mut r,r.guide(),true,2)
+    tick(mut r,r.guide(),false,2)
+    let last: u32 = 0
+    for turn in 0..2u32 {
+        r.monitor.blood = 0.0
+        tick(mut r,RED,false,2)
+        assert r.monitor.code == FLATLINE && r.monitor.thumps > last
+        last = r.monitor.thumps
+        // Blows that land next to the patient help nobody.
+        tick(mut r,RED,true)
+        tick(mut r,RED,false,14)
+        assert r.monitor.thumps == last
+        for i in 0..last {
+            tick(mut r,v(0.0,0.05,0.0),true)
+            tick(mut r,v(0.0,0.05,0.0),false,14)
+        }
+        assert r.monitor.code == 0 && r.monitor.result == RUNNING && r.monitor.blood > 40.0
+    }
+    assert r.monitor.mistakes == 2 && r.monitor.codes == 2
+    for _ in 0..r.chart.count { perform(mut r) }
+    assert r.monitor.result == RECOVERED && r.monitor.grade < 3
+}
+
+test "a patient who wakes up goes down to a tap on the head or a push of the gas" {
+    for gas in [true,false] {
+        let r = Round.new(Options {})
+        tick(mut r,r.guide(),true,2)
+        tick(mut r,r.guide(),false,2)
+        r.monitor.sleep = 0.0
+        tick(mut r,RED,false,2)
+        assert r.monitor.code == AWAKE
+        if gas { r.station(2) } else {
+            for _ in 0..3u64 {
+                tick(mut r,v(0.0,0.05,-0.40),true)
+                tick(mut r,v(0.0,0.05,-0.40),false,14)
+            }
+        }
+        assert r.monitor.code == 0 && r.monitor.sleep > 50.0
+    }
+}
+
+test "species take trouble differently, and nobody's odds depend on the gore setting" {
+    let lost = [0.0f32;6]
+    for id in 0..SPECIES_COUNT {
+        let m = Monitor { temper:temper(id) }
+        let dice = anatomy.Dice { state:5 }
+        m.leak = 1.0
+        for _ in 0..600u64 { m.step(1.0/60.0,Options { id:3 },1.0,mut dice) }
+        lost[id.to_u64()] = m.sleep
+    }
+    assert lost[BODY_ZOMBIE.to_u64()] < lost[BODY_HUMANOID.to_u64()] && lost[BODY_ROBOT.to_u64()] > lost[BODY_HUMANOID.to_u64()]
+    let a = Round.new(Options { id:9,gore:0.0,seed:44 })
+    let b = Round.new(Options { id:9,gore:2.0,seed:44 })
+    for _ in 0..5u64 { perform(mut a); perform(mut b) }
+    assert a.artery.count == b.artery.count && a.artery.live == b.artery.live
+}
+
+test "clean work builds a streak that pays, and one slip ends it" {
+    let r = Round.new(Options { id:2 })
+    perform(mut r)
+    perform(mut r)
+    assert r.monitor.streak == 2 && r.monitor.tips >= 15
+    r.monitor.error(1.0)
+    perform(mut r)
+    assert r.monitor.streak == 0 && r.monitor.longest == 2
 }

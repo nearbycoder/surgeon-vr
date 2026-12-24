@@ -149,18 +149,9 @@ fn patient_head(r: Round) -> bxr.geo.Mesh {
         m.ball(v(x,0.009,0.0),v(0.024,0.019,0.041),c,finish)
         m.ball(v(x,0.024,-0.001),v(0.014,0.009,0.023),if robot { NIGHT } else { 0x854a47 },finish)
         m.ball(v(x*0.52,0.084,0.026),v(width*0.37,0.021,0.036),c,finish)
-        let eye = v(x*0.422,0.102,-0.020)
-        let eye_col: u32 = if ghost { 0xd6fcff } else if robot { RED_INK } else if alien { 0x0d0a1b } else { 0xe6d5b2 }
-        let scale: f32 = if alien { 1.37 } else if beast { 0.89 } else { 1.0 }
-        m.ball(eye,v(0.029,0.018,0.026).scale(scale),eye_col,if robot || ghost { LED } else { ENAMEL },rz(-0.22*s))
-        if !alien && !ghost && !robot {
-            m.ball(eye.add(v(-0.004*s,0.016,0.0)),v(0.014,0.005,0.014),if ghoul { 0xa9bd76 } else { 0x294949 },ENAMEL)
-            m.ball(eye.add(v(-0.004*s,0.020,0.0)),v(0.007,0.003,0.007),BLACK,ENAMEL)
-            m.ball(eye.add(v(0.0,0.023,0.0)),math.Vec3.splat(0.0028),PEARL,LED)
-        }
         if !robot {
-            let brow: u32 = if alien || ghost { c } else { 0x482c24 }
-            m.ball(v(x*0.46,0.106,-0.050),v(0.038,0.011,0.011),brow,finish,ry(0.31*s))
+            // Bags under the eyes. It has been a long night for everyone.
+            m.ball(v(x*0.43,0.0935,0.006),v(0.027,0.010,0.011),if ghoul { 0x5d7350 } else if ghost { 0x8169a0 } else if alien { 0x4d7d96 } else { 0xa9745f },finish,ry(0.2*s))
             if beast || id == BODY_HUMANOID {
                 let a = v(x*0.60,0.059,-0.079)
                 let b = a.add(v(s*0.032,0.057,-0.061))
@@ -178,19 +169,17 @@ fn patient_head(r: Round) -> bxr.geo.Mesh {
             for j in 0..4u64 { m.box(v(x*0.57,0.087,-0.073+j.to_f32()*0.019),v(0.023,0.004,0.006),SILVER,METAL) }
         }
         if !robot {
-            m.arc(v(0.0,0.123,0.054),v(0.081*s,0.101,0.03),v(0.100*s,0.02,0.006),0.005,0x41908d,MATTE)
-            if id == BODY_HUMANOID { m.ball(v(0.056*s,0.111,0.049),v(0.044,0.012,0.014),0x49291f,MATTE,ry(s*0.15)) }
+            if id == BODY_HUMANOID {
+                // A moustache with its own postcode.
+                m.ball(v(0.024*s,0.1125,0.050),v(0.027,0.010,0.012),0x49291f,MATTE,ry(-s*0.22))
+                m.taper(v(0.042*s,0.111,0.054),v(0.078*s,0.105,0.043),0.0085,0.0015,0x49291f,MATTE)
+            }
             if beast { m.taper(v(0.067*s,0.071,0.073),v(0.082*s,0.157,0.039),0.021,0.001,BONE,ENAMEL) }
         }
     }
     if alien || robot {
         m.drum(v(0.0,0.114,-0.058),0.028,0.022,if alien { 0x0c0618 } else { RED_INK },if robot { LED } else { ENAMEL })
         m.hoop(v(0.0,0.13,-0.058),0.029,0.005,SILVER,METAL)
-    }
-    if !robot {
-        m.ball(v(0.0,0.113,0.048),v(0.055,0.035,0.058),0x558c89,ENAMEL)
-        m.drum(v(0.0,0.149,0.062),0.026,0.022,TEAL,ENAMEL)
-        m.hoop(v(0.0,0.161,0.062),0.024,0.004,SILVER,METAL)
     }
     move m.mesh
 }

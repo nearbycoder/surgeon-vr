@@ -1,30 +1,15 @@
 namespace surgery
 
 /// Palm, wrist and three flexed fingers. The thumb and index grip are a
-/// separate mesh so the tips can close on a shaft without distorting the cuff.
+/// separate mesh so the tips can close on a shaft without distorting the palm.
 fn glove(side: f32, outfit: u32, pinch: bool) -> bxr.geo.Mesh {
     let m = model(11)
     let s = side
     let c = rubber(outfit)
-    let cuff: u32 = if outfit == 1 { 0x162329 } else if outfit == 3 { 0x55202c } else { 0x075253 }
     if !pinch {
         m.ball(v(s*0.022,0.013,0.145),v(0.045,0.030,0.055),c,LATEX,ry(s*0.085).mul(rz(-s*0.43)),19)
         m.ball(v(s*0.034,0.002,0.137),v(0.026,0.036,0.049),c,LATEX,rz(-s*0.32),15)
         m.ball(v(s*0.025,0.010,0.190),v(0.039,0.031,0.041),c,LATEX)
-        m.taper(v(s*0.025,0.009,0.193),v(s*0.034,0.005,0.255),0.034,0.046,c,LATEX,15)
-        for k in 0..3u64 {
-            let a = k.to_f32()
-            m.hoop(v(s*(0.027+0.002*a),0.007,0.208+a*0.009),0.035+a*0.0014,0.0025,c,LATEX,rx(1.64-0.068*a))
-        }
-        let p = v(s*0.033,0.005,0.245)
-        m.drum(p,0.047,0.027,cuff,CLOTH,rx(1.585),16)
-        m.hoop(p.sub(v(0.0,0.0,0.010)),0.045,0.004,c,LATEX,rx(HALF_PI))
-        m.hoop(p.add(v(0.0,0.0,0.014)),0.044,0.004,cuff,CLOTH,rx(HALF_PI))
-        // Cloth below the rolled cuff, closed at the remote end.
-        m.ball(v(s*0.035,0.005,0.268),v(0.045,0.045,0.020),cuff,CLOTH)
-        m.box(v(0.033*s,0.052,0.247),v(0.019,0.003,0.019),PEARL,GRIP,0.001)
-        m.box(v(0.033*s,0.054,0.247),v(0.013,0.001,0.005),0xd72439,GRIP)
-        m.box(v(0.033*s,0.054,0.247),v(0.005,0.0012,0.013),0xd72439,GRIP)
     } else {
         // Thumb wraps over the near side of the shaft.
         m.ball(v(-0.006*s,0.025,0.135),v(0.019,0.019,0.035),c,LATEX,ry(0.42*s).mul(rx(-0.12)))
@@ -50,4 +35,42 @@ fn glove(side: f32, outfit: u32, pinch: bool) -> bxr.geo.Mesh {
         m.hoop(b.add(v(0.003*s,0.006,0.002)),radius*1.028,0.0011,c,LATEX,along(a,b),9)
     }
     move m.mesh
+}
+
+/// Where the forearm leaves a glove that is holding an instrument.
+fn wrist_of(side: f32) -> math.Vec3 { v(side*0.026,0.009,0.196) }
+
+/// A gown sleeve that hangs from the wrist to the elbow, wherever that is. It never
+/// lies along the instrument, so it never ends up between the player and the work.
+fn sleeve(outfit: u32) -> bxr.geo.Mesh {
+    let m = model(16)
+    let c = rubber(outfit)
+    let trim: u32 = if outfit == 1 { 0x1d3038 } else if outfit == 3 { 0x6a2634 } else { 0x0b6163 }
+    m.ball(v(0.0,0.0,0.004),v(0.031,0.027,0.026),c,LATEX)
+    m.taper(v(0.0,0.0,0.006),v(0.0,0.0,0.050),0.028,0.033,c,LATEX,16)
+    for k in 0..4u64 { m.hoop(v(0.0,0.0,0.014+0.0095*k.to_f32()),0.0292+0.0011*k.to_f32(),0.0021,c,LATEX,rx(HALF_PI),16) }
+    m.hoop(v(0.0,0.0,0.052),0.0335,0.0034,c,LATEX,rx(HALF_PI),18)
+    // Ribbed knit, then loose cloth that widens and creases toward the elbow.
+    m.taper(v(0.0,0.0,0.046),v(0.0,0.0,0.074),0.0295,0.0315,0xcfd9d2,CLOTH,16)
+    let last = v(0.0,0.0,0.070)
+    let r: f32 = 0.0325
+    for k in 0..6u64 {
+        let a = k.to_f32()
+        let next = v(0.0022*sine(a*2.1),0.0018*cosine(a*1.7),0.090+0.022*a)
+        let wide = 0.0338+0.0017*a+0.0014*sine(a*2.9)
+        m.taper(last,next,r,wide,trim,CLOTH,16)
+        m.hoop(next.sub(v(0.0,0.0,0.002)),wide-0.0014,0.0029,trim,CLOTH,rx(HALF_PI+0.10*sine(a*1.9)),16)
+        last = next
+        r = wide
+    }
+    move m.mesh
+}
+
+/// Roughly where an elbow is when only the head and the hand are tracked.
+fn elbow_of(eye: math.Vec3, gaze: math.Vec3, wrist: math.Vec3, side: f32) -> math.Vec3 {
+    let ahead = flat(gaze).normalize_or_zero()
+    let right = v(-ahead.z,0.0,ahead.x)
+    let shoulder = eye.add(right.scale(0.19*side)).sub(v(0.0,0.24,0.0))
+    // Down and out, the way arms bend over a table.
+    shoulder.lerp(wrist,0.48).add(right.scale(0.135*side)).sub(v(0.0,0.185,0.0))
 }

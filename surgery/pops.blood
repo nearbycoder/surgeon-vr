@@ -1,0 +1,114 @@
+/// Words that jump out of the patient. Praise, tips and how long is left.
+namespace surgery
+
+struct Pop {
+    title: bxr.ui.Text
+    tip: bxr.ui.Text
+    at: math.Vec3 = math.Vec3.ZERO
+    age: f32 = 9.0
+    big: f32 = 1.0
+}
+
+struct Pops {
+    all: Vec<Pop> = []
+    count: bxr.ui.Text
+    seq: u32 = 0
+    next: u64 = 0
+    beat: f32 = 0.0
+}
+
+const POP_LIFE: f32 = 1.7
+
+fn Pops.new(mut w: bxr.World, pal: Palette) -> Pops {
+    let count = words(mut w,pal," ",math.Vec3.ZERO,0.085,0xff3b4e)
+    count.show(mut w,false)
+    let p = Pops { count }
+    for _ in 0..3u64 {
+        let title = words(mut w,pal," ",math.Vec3.ZERO,0.030,0xffffff)
+        let tip = words(mut w,pal," ",math.Vec3.ZERO,0.040,0x7dffcf)
+        title.show(mut w,false)
+        tip.show(mut w,false)
+        p.all.push(Pop { title,tip })
+    }
+    p
+}
+
+fn cheer(id: u32, seq: u32) -> str {
+    match id {
+        1 => match seq % 4 {
+            0 => "OOPS"
+            1 => "THAT HURT"
+            2 => "CLOSE ENOUGH"
+            _ => "THAT WAS IN USE"
+        }
+        2 => "CLEAN"
+        3 => match seq % 3 {
+            0 => "SLICK"
+            1 => "SURGICAL"
+            _ => "BUTTER"
+        }
+        4 => "PLUGGED"
+        5 => "IT LIVES"
+        6 => "NOTHING BUT PAN"
+        7 => "GOOD ARM"
+        _ => "QUICK"
+    }
+}
+
+fn streaked(id: u32, seq: u32) -> str {
+    if id == P_CLEAN { return "CLEAN x" }
+    match seq % 3 {
+        0 => "SLICK x"
+        1 => "SURGICAL x"
+        _ => "BUTTER x"
+    }
+}
+
+fn Pops.animate(mut p: Pops, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec3, flat: bool, dt: f32) {
+    let said = r.said
+    if said.seq != p.seq {
+        p.seq = said.seq
+        let i = p.next
+        p.next = (i+1) % p.all.len()
+        let hue: u32 = if said.id == P_MESSY { 0xff9a7a } else if said.id >= P_PLUGGED { 0xffd35c } else { 0xffffff }
+        if (said.id == P_CLEAN || said.id == P_SLICK) && r.monitor.streak > 1 {
+            p.all[i].title.set_int(mut w,streaked(said.id,said.seq),r.monitor.streak.to_i64())
+        } else { p.all[i].title.set(mut w,cheer(said.id,said.seq)) }
+        p.all[i].title.set_color(mut w,hue)
+        if said.tip > 0 { p.all[i].tip.set_int(mut w,"+$",said.tip.to_i64()) } else { p.all[i].tip.set(mut w," ") }
+        // One at a time. Whatever was still up makes way.
+        for k in 0..p.all.len() { p.all[k].age = std.f32.max(p.all[k].age,POP_LIFE-0.10) }
+        p.all[i].age = 0.0
+        p.all[i].big = if said.id >= P_PLUGGED { 1.45 } else { 1.0 }
+        // Clear of the ring for the next step, so nobody has to look around it.
+        p.all[i].at = v(said.pos.x*0.7,0.15,said.pos.z*0.5-0.10)
+    }
+    for i in 0..p.all.len() {
+        p.all[i].age += dt
+        let age = p.all[i].age
+        let on = age < POP_LIFE && !r.paused
+        p.all[i].title.show(mut w,on)
+        p.all[i].tip.show(mut w,on)
+        if !on { continue }
+        // In with a snap, up with a drift, out by shrinking away.
+        let grow = if age < 0.16 { 1.35*age/0.16 } else { 1.0+0.35*std.f32.exp(-(age-0.16)*14.0) }
+        let zoom = p.all[i].big*(if r.opt.reduced { 1.0 } else { grow*sat((POP_LIFE-age)*5.0) })*(if flat { 1.15 } else { 1.0 })
+        let at = b.world(p.all[i].at).add(v(0.0,if r.opt.reduced { 0.03 } else { 0.075*(1.0-std.f32.exp(-age*2.6)) },0.0))
+        let rot = bxr.ui.facing(at,eye)
+        let up = rot.mul_vec3(math.Vec3.Y)
+        p.all[i].title.place_at(mut w,bxr.input.Pose { pos:at,rot },std.f32.max(0.01,zoom))
+        p.all[i].tip.place_at(mut w,bxr.input.Pose { pos:at.sub(up.scale(0.041*zoom)),rot },std.f32.max(0.01,zoom))
+    }
+    // The longest number in the building.
+    let m = r.monitor
+    // Whoever has just sat up is worth looking at. The wall has the number.
+    let coded = m.code == FLATLINE && m.result == RUNNING && !r.paused
+    p.count.show(mut w,coded)
+    if !coded { p.beat = 0.0; return }
+    let left = std.f32.max(0.0,m.code_time)
+    p.count.set_int(mut w,"",left.to_i64()+1)
+    let tick = left-left.to_i64().to_f32()
+    let at = b.world(v(0.0,0.24,-0.19))
+    let zoom = (1.0+(if r.opt.reduced { 0.0 } else { 0.32*tick*tick*tick }))*(if left < 5.0 { 1.25 } else { 1.0 })
+    p.count.place_at(mut w,bxr.input.Pose { pos:at,rot:bxr.ui.facing(at,eye) },zoom)
+}

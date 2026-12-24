@@ -23,6 +23,11 @@ export function pilot(s,rate=60,capture=null){
     const count=s.get('nodes')
     const path=Array.from({length:count},(_,i)=>Array.from(s.state.slice(80+i*3,83+i*3)))
     const tool=actions[a].tool
+    while(s.state[400]&&!s.get('result')){
+      // The patient has stopped, or got up. Either way, hit them.
+      const p=s.state[400]===2?[0,.05,-.40]:[0,.05,0]
+      step(p,true,frames(.1));step(p,false,frames(.12))
+    }
     if(s.get('incident')){
       const key=response[s.get('incident')]
       if(key===7){

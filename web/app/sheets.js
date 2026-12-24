@@ -1,6 +1,6 @@
 import {cases,instruments,actions,incidents,parts,modes} from './catalog.js'
 import {button,detail,task,stars,failures,obits,choicesHTML,$} from './ui.js'
-import {clock,money,rank,numberLabel} from './career.js'
+import {clock,money,rank,numberLabel,ahead} from './career.js'
 import {toolIcon} from './tools.js'
 import {icon} from './icons.js'
 import {audio} from './audio.js'
@@ -71,6 +71,8 @@ export function discharge(g) {
     ${v.win&&career?`<div class="receipt"><span>${v.first?'First discharge':'Repeat discharge'}</span><b>+${money(v.cash)}</b><b>+${v.rep} REP</b></div>`:''}
     ${v.referrals?.active?`<p class="unit-block">${v.referrals.completed.length?
        `${v.referrals.completed.length} referrals paid · Includes ${money(v.referrals.cash)} and ${v.referrals.rep} REP`:`${v.referrals.active} referrals in progress`}</p>`:''}
+    ${v.win&&a[404]?`<p class="unit-block">${money(a[404])} in tips${a[418]>1?` · ${a[418]} clean steps in a row`:''}${a[417]?` · Brought back ${a[417]===1?'once':a[417]+' times'}`:''}</p>`:''}
+    ${v.win&&career&&ahead(g.save.data)[0]?`<p class="unit-block next-goal"><span>Next</span> ${ahead(g.save.data)[0].join(' · ')}</p>`:''}
     ${v.promotion?`<div class="promotion">Promoted to ${rank(g.save.data)}</div>`:''}
     <div class="sheet-actions">${button('leave','Admissions','exit')}${win?button('next',main,'arrow','hot'):button('retry','Try again','left','hot')}</div>
     <div class="result-links">${win?button('retry','Replay case','left','plain'):''}${career?button('shop','My hospital','hospital','plain'):''}</div>`,

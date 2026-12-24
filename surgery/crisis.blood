@@ -1,0 +1,187 @@
+/// The parts of an operation nobody plans. Burst arteries, crashing patients, and
+/// the tips that make it worth staying for.
+namespace surgery
+
+/// One artery at a time. It pumps until somebody puts a finger on it, or until
+/// there is not much left to pump.
+@derive(Copy)
+pub struct Artery {
+    pub live: bool = false
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub age: f32 = 0.0
+    /// How long it has been held shut, out of [`CLOT`].
+    pub hold: f32 = 0.0
+    /// A hand is on it now.
+    pub plugged: bool = false
+    /// Seconds before another one may go.
+    pub rest: f32 = 3.0
+    pub pulse: f32 = 0.0
+    pub count: u32 = 0
+}
+
+const CLOT: f32 = 1.0
+const SPENT: f32 = 11.0
+
+/// How well the last step went. Shown in the room for a moment.
+@derive(Copy)
+pub struct Praise {
+    pub id: u32 = 0
+    pub tip: u32 = 0
+    pub seq: u32 = 0
+    pub pos: math.Vec3 = math.Vec3.ZERO
+}
+
+pub const P_MESSY: u32 = 1
+pub const P_CLEAN: u32 = 2
+pub const P_SLICK: u32 = 3
+pub const P_PLUGGED: u32 = 4
+pub const P_ALIVE: u32 = 5
+pub const P_SHOT: u32 = 6
+pub const P_THROW: u32 = 7
+pub const P_QUICK: u32 = 8
+
+pub fn Round.praise(mut r: Round, id: u32, tip: u32, at: math.Vec3) {
+    r.monitor.tips += tip
+    r.said = Praise { id,tip,seq:r.said.seq+1,pos:at }
+}
+
+/// Seconds a steady hand needs, with some left over.
+fn par(a: u32, nodes: u32) -> f32 {
+    3.2 + (if carrying(a) { 2.0 } else if clicking(a) { 0.9*nodes.to_f32() } else { 0.85*nodes.to_f32() })
+}
+
+pub fn Round.judge(mut r: Round) {
+    if r.opt.lesson || r.opt.mode == SANDBOX { return }
+    let slips = r.monitor.mistakes - std.num.min(r.monitor.mistakes,r.slips)
+    let took = r.clock - r.since
+    if slips > 0 {
+        r.monitor.streak = 0
+        r.praise(P_MESSY,0,r.location)
+        return
+    }
+    r.monitor.streak += 1
+    r.monitor.longest = std.num.max(r.monitor.longest,r.monitor.streak)
+    let quick = took < par(r.target.action,r.route.count)
+    let tip = 5*std.num.min(r.monitor.streak,6) + (if quick { 5u32 } else { 0u32 })
+    r.praise(if quick { P_SLICK } else { P_CLEAN },tip,r.location)
+}
+
+/// Cutting, sawing and pulling can all open something that was better shut.
+pub fn Round.burst_artery(mut r: Round, a: u32) {
+    if r.opt.lesson || r.opt.mode == SANDBOX || r.opt.demo || r.artery.live || r.artery.rest > 0.0 { return }
+    if r.opt.mode == CAREER && r.opt.id < 2 { return }
+    if a != OP_SNIP && a != OP_LIFT && a != OP_SAW && a != OP_TRIM && a != OP_PLUNGE && a != OP_DRILL && a != OP_SPREAD { return }
+    if r.progress >= r.chart.count || r.skin.spread < 0.6 { return }
+    let chance = 0.40 + 0.05*std.num.min(r.chart.ward,5).to_f32() + (if r.opt.mode == TRAUMA || r.opt.mode == CHAOS { 0.2 } else { 0.0 })
+    if r.fate.next() > chance { return }
+    r.open_artery()
+}
+
+pub fn Round.open_artery(mut r: Round) {
+    // Clear of every ring in the next step. Nobody should plug one by accident.
+    let best = v(0.0,0.045,0.0)
+    let far: f32 = -1.0
+    for _ in 0..12u64 {
+        let p = v(r.fate.signed()*0.120,0.045,r.fate.signed()*0.120)
+        let d: f32 = 1.0
+        for k in 0..std.num.max(1u32,r.route.count) { d = std.f32.min(d,gap(p,r.route.node(k))) }
+        if d > far { far = d; best = p }
+    }
+    if far < 0.058 { return }
+    r.artery = Artery { live:true,pos:best,count:r.artery.count+1 }
+    r.cue(SFX_SPLAT,best,NONE,1.0)
+    r.cue(SFX_ALARM,best,NONE,0.5)
+    r.monitor.reaction = 0.5
+    r.fluid.spurt(best,1.5,0.7)
+    r.fluid.burst(best,v(0.0,0.9,0.1),26,1.3)
+}
+
+/// Whatever is pressing here: a finger, a fist or the wrong end of a drill.
+fn Round.pressing(r: Round, i: u64) -> bool {
+    let h = r.hands[i]
+    if !h.pointer.active || h.cargo != NONE { return false }
+    if gap(h.tip,r.artery.pos) > 0.050 || std.f32.abs(h.tip.y-r.artery.pos.y) > (if h.pointer.direct { 0.055 } else { 0.14 }) { return false }
+    h.plug || (h.tool == BARE && h.pointer.direct)
+}
+
+pub fn Round.bleed(mut r: Round, dt: f32) {
+    r.artery.rest = std.f32.max(0.0,r.artery.rest-dt)
+    r.monitor.gush = 0.0
+    if !r.artery.live { return }
+    let a = r.artery
+    a.age += dt
+    a.plugged = false
+    for i in 0..2u64 {
+        if !r.pressing(i) { continue }
+        a.plugged = true
+        let quick = r.hands[i].tool == OP_LASER || r.hands[i].tool == OP_STAPLE || r.hands[i].tool == OP_SEW
+        a.hold += dt*(if quick { 3.5 } else { 1.0 })
+        r.stain(i.to_u32(),dt*0.9)
+        if a.hold >= CLOT {
+            a.live = false
+            a.rest = 13.0
+            r.artery = a
+            r.monitor.leak *= 0.5
+            r.praise(P_PLUGGED,15,a.pos)
+            r.cue(SFX_CLEAR,a.pos,i.to_u32(),0.9)
+            return
+        }
+    }
+    if !a.plugged {
+        a.hold = std.f32.max(0.0,a.hold-dt*0.7)
+        let push = sat(1.25-a.age/SPENT)
+        r.monitor.gush = 1.9*push
+        a.pulse -= dt
+        if a.pulse <= 0.0 {
+            a.pulse = std.f32.clamp(60.0/std.f32.max(40.0,r.monitor.bpm),0.36,0.9)
+            r.fluid.spurt(a.pos,0.75+0.65*push,0.34)
+            r.fluid.burst(a.pos,v(0.0,0.62,0.05),(5.0+9.0*push).to_u32(),1.05)
+            r.cue(SFX_SPLAT,a.pos,NONE,0.5*push+0.2)
+        }
+        if a.age > SPENT { a.live = false; a.rest = 9.0 }
+    }
+    r.artery = a
+}
+
+/// A blow to the patient. It only counts while something needs starting or stopping.
+pub fn Round.thump(mut r: Round, at: math.Vec3, hand: u32) -> bool {
+    if r.monitor.code == 0 || r.thumped > 0.0 || r.monitor.result != RUNNING { return false }
+    r.thumped = 0.17
+    r.monitor.reaction = 0.55
+    r.monitor.shocked = 0.12
+    r.monitor.thumps -= std.num.min(1,r.monitor.thumps)
+    for j in 0..r.parts.len() {
+        if r.parts[j].status != anatomy.ATTACHED && r.parts[j].status != anatomy.FITTED { continue }
+        r.parts[j].vel.y += 0.62
+        if r.parts[j].softness > 0.0 { r.parts[j].cage.poke(math.Vec3.Y,v(0.0,-3.6,0.0)) }
+    }
+    if r.skin.spread > 0.4 { r.fluid.burst(at,v(0.0,0.7,0.0),14,1.2) }
+    r.cue(SFX_CRACK,at,hand,1.0)
+    r.cue(SFX_HEART,at,NONE,1.0)
+    if r.monitor.thumps == 0 {
+        r.monitor.revive()
+        r.praise(P_ALIVE,25,v(0.0,0.10,-0.05))
+        r.cue(SFX_CLEAR,at,NONE,1.0)
+    }
+    true
+}
+
+/// Where a blow has to land: anywhere on the chest, or on the head of somebody who sat up.
+pub fn Round.lands(r: Round, p: math.Vec3) -> bool {
+    let head = gap(p,v(0.0,0.0,-0.40)) < 0.18
+    if r.monitor.code == AWAKE { return head }
+    head || (std.f32.abs(p.x) < 0.26 && std.f32.abs(p.z) < 0.32)
+}
+
+/// Something thrown clear of the patient, until it lands.
+pub fn Round.watch_throw(mut r: Round, dt: f32) {
+    if r.flying == NONE { return }
+    r.airborne += dt
+    let p = r.parts[r.flying.to_u64()]
+    if p.status != anatomy.LOOSE || r.airborne > 2.2 { r.flying = NONE; return }
+    let (surface,y) = anatomy.receiver(p.pos.x,p.pos.z)
+    if p.pos.y > y + p.radius*0.8 + 0.012 || r.airborne < 0.12 { return }
+    if surface == anatomy.PAN && p.pos.x > 0.0 { r.praise(P_SHOT,20,p.pos.add(v(0.0,0.05,0.0))) }
+    else if surface == anatomy.FLOOR { r.praise(P_THROW,10,v(p.pos.x*0.6,0.10,p.pos.z*0.5)) }
+    r.flying = NONE
+}

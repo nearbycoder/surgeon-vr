@@ -210,6 +210,36 @@ fn report(g: Game, mut out: [f32]) {
         out[391] = number(g.fit.held != NONE)
         out[392] = number(g.lesson.opened)
     }
+    if out.len() >= 464 {
+        out[400] = m.code.to_f32()
+        out[401] = m.code_time
+        out[402] = m.thumps.to_f32()
+        out[403] = m.streak.to_f32()
+        out[404] = m.tips.to_f32()
+        out[405] = number(r.artery.live)
+        write3(mut out,406,r.artery.pos)
+        out[409] = r.artery.hold/CLOT
+        for i in 0..2u64 {
+            out[410+i] = r.hands[i].run
+            out[412+i] = r.hands[i].load
+        }
+        out[414] = r.said.id.to_f32()
+        out[415] = r.said.tip.to_f32()
+        out[416] = r.said.seq.to_f32()
+        out[417] = m.codes.to_f32()
+        out[418] = m.longest.to_f32()
+        out[419] = m.reaction
+        write3(mut out,420,g.theatre.face.at)
+        out[423] = g.theatre.face.lids
+        out[424] = number(r.artery.plugged)
+        out[425] = m.stress
+        out[426] = r.feeling[0].to_f32()
+        out[427] = r.feeling[1].to_f32()
+        // Hands that are moving the player, and where a leap would land.
+        for i in 0..2u64 { out[428+i] = number(g.locomotion.busy[i]) }
+        if g.locomotion.teleport.aiming() is .Some(spot) { write3(mut out,430,spot.point); out[433] = number(spot.valid) } else { out[433] = 0.0 }
+        out[434] = bxr.input.heading_of(g.gaze)
+    }
     for i in 0..12u64 { write3(mut out,80+i*3,r.route.p[i]) }
     for i in 0..24u64 { out[116+i] = r.chart.steps[i].to_f32() }
     for i in 0..anatomy.SLOTS {

@@ -8,8 +8,10 @@ const groups=[
     ['gore','Blood and splatter',0,2,.05,'×'],
     ['quality','Effects budget',['Low','Balanced','High']],
     ['volume','Volume',0,1,.01,'%'],
+    ['music','Theatre radio',0,1,.05,'%'],
     ['mute','Mute all sound'],
     ['voice','Scrub nurse’s voice'],
+    ['patients','Patients talk back'],
     ['reduced','Reduce motion and flicker'],
     ['performance','Show frame statistics']
   ]],
@@ -56,6 +58,7 @@ export function preferencesDialog(game,returnTo){
       game.hud.refresh()
     }
     audio.set(p.mute?0:p.volume)
+    audio.tune(p.music)
     save.write()
     if(!game.playing)game.lobby.header()
     returnTo()
@@ -87,6 +90,7 @@ export function preferencesDialog(game,returnTo){
     p[key]=el.type==='checkbox'?el.checked:Number(el.value)
     if(el.type==='range')el.nextElementSibling.textContent=measurement(p[key],el.dataset.unit)
     if(key==='volume'||key==='mute')audio.set(p.mute?0:p.volume)
+    if(key==='music')audio.tune(p.music)
   }
   const input=$('#file-input')
   if(input)input.onchange=async()=>{
@@ -122,7 +126,7 @@ export function instructions(game,done){
     <p><strong>In a headset.</strong> Use your hands. Orientation teaches everything with one patient, and you can repeat it from Admissions.</p>
     <p>Take a tool from the scrub nurse, a side rack or the floor by grabbing its handle. Blades, hooks, probes and suction work by touch. Saws, drills, lasers and staplers need the trigger or a pinch. With empty hands, grab organs directly, pull a cut open from both sides and poke switches with a fingertip. To let go of a tool, squeeze and release the grip, or open your hand. Swing first to throw it.</p>
     <p><strong>Make it fit.</strong> Grab the rail at the front of the table to lift, lower or slide it. For arm length, choose Measure my reach under Table &amp; reach, then hold both arms straight out.</p>
-    <p><strong>Walk around.</strong> The left stick walks. The right stick turns, and pushing it forward teleports. A ring on the floor marks your stool. Movement and turning can be changed or switched off under Table &amp; reach.</p>
+    <p><strong>Walk around.</strong> The left stick walks. The right stick turns, and pushing it forward teleports. A ring on the floor marks your stool. With bare hands, make an L with finger and thumb, point it at the floor and close your hand to go there. Raise a thumb and lean it to turn. Movement and turning can be changed or switched off under Table &amp; reach.</p>
     <p>B or Y opens the menu in front of you. With tracked hands, hold an open palm in front of your face. When a case ends, grab a chart and drop it on the table to admit the next patient.</p>
     <p><strong>Sandbox.</strong> Pick a specimen from Stock, grab it from the donor tray, and release above a socket. Run suction over a dirty surface to clean it. Use the lab controls to trigger incidents and reset the field.</p>
     <p>For players 18+. This is a fictional arcade game. Its procedures and meters provide no medical guidance.</p>

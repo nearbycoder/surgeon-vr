@@ -212,8 +212,9 @@ fn Teleport.sign(
     if !t.by_sign { return .None }
     let h = t.hand.to_u64()
     let s = shown[h]
-    // A folding finger points back at its owner, which isn't turning away.
-    let away = !s.bending && (s.finger.y > 0.87 || s.finger.dot(ahead(bxr.input.heading(head))) < -0.35)
+    // A folding finger points back at its owner, which isn't turning away. Someone sitting at a table
+    // points beside and a little behind them, so only straight back over the shoulder counts.
+    let away = !s.bending && (s.finger.y > 0.87 || s.finger.dot(ahead(bxr.input.heading(head))) < -0.80)
     let opening = s.fold < FOLD_OUT
     if !free[h] || away || opening || t.unsure > UNSURE { t.fresh[h] = false; t.stop(mut w); return .None }
     if s.shut && s.fold > STILL_FOLDED { t.shut_for += dt } else { t.shut_for = 0.0 }

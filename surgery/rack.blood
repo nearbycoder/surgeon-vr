@@ -233,6 +233,7 @@ fn Game.strike(mut g: Game, j: u64) {
         g.dropped[j].spent = true
         g.dropped[j].vel = v(t.vel.x*0.5+0.3,0.9,-t.vel.z*0.3)
         g.round.monitor.reaction = 0.6
+        let _ = g.round.thump(v(0.0,0.05,-0.40),NONE)
         g.round.cue(SFX_CRACK,g.bench.local(t.pos),NONE,0.7)
     }
 }
@@ -243,12 +244,13 @@ fn Game.draw_tools(mut g: Game, mut w: bxr.World, dt: f32) {
         let bare = g.round.hands[i].tool == BARE
         let support = g.braced == (1-i).to_u32()
         let hide = g.controls[37] > 0.0 || bare || (g.xr && (g.round.paused || support))
-        k.hand(mut w,g.round,g.bench,i,g.xr,hide)
+        k.hand(mut w,g.round,g.bench,i,g.xr,hide,g.eye,g.gaze)
         visible(mut w,k.rack[i],g.xr)
         // Whenever no instrument is in the way, the player sees their own fingers.
         let fingers = g.xr && g.reach[i].live && hide
         if fingers {
             g.mitts[i].wear(mut w,g.bones[i],bxr.input.side(i))
+            g.mitts[i].hang(mut w,g.bones[i],elbow_of(g.eye,g.gaze,g.bones[i].p[0],bxr.input.side(i)))
             g.mitts[i].dye(mut w,g.round.hands[i].stain)
         } else { g.mitts[i].hide(mut w) }
         if !g.xr { visible(mut w,k.band[i],false); continue }

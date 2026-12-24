@@ -1,3 +1,4 @@
-// Prints every line in the scrub nurse's script as JSON, for tools/voice.py.
+// Prints everything anybody says as JSON, for tools/voice.py.
 import {script} from '../web/app/coach.js'
-console.log(JSON.stringify(script()))
+import {script as patients} from '../web/app/voices.js'
+console.log(JSON.stringify({nurse:script(),patients:patients()}))

@@ -6,7 +6,7 @@ import {loadUnits,advanceUnits} from './units.js'
 const KEY='vital-error:1'
 const bound=(v,lo,hi,d=lo)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d
 const whole=(v,hi=999999999)=>Math.floor(bound(v,0,hi))
-const limits={gore:[0,2],quality:[0,2],precision:[.7,1.6],volume:[0,1],difficulty:[0,2],height:[-.34,.34],
+const limits={gore:[0,2],quality:[0,2],precision:[.7,1.6],volume:[0,1],music:[0,1],difficulty:[0,2],height:[-.34,.34],
   yaw:[-Math.PI,Math.PI],reach:[.65,1.7],zoom:[.7,1.6],offsetX:[-.3,.3],offsetZ:[-.32,.32],
   movement:[0,3],turn:[0,2],pitch:[.42,1.52]}
 export const prefs={...defaults,haptics:true,mute:false}
@@ -138,6 +138,23 @@ export function options(p,setup,day=utcDay()){
   return {id:m===10?d.id:id,mode:m,shift:whole(o.shift,999),day,
     seed:m===10?d.seed:(whole(o.seed,0xffffff)||1+Math.floor(Math.random()*0xfffffe)),
     gear:[...p.gear],unit:m===0?p.units[cases[id].ward].tier:0,uniform:p.uniform,settings,room,body:m===2?o.body:99,lesson:false}
+}
+
+const steps=[[1,0,'Junior surgeon'],[5,70,'Resident'],[11,150,'Attending'],[19,275,'Department head'],[30,450,'Chief of surgery'],[cases.length,0,'Hospital director']]
+// The nearest thing worth staying for: [what, how far]. One more patient, always.
+export function ahead(p){
+  const n=cleared(p),goals=[]
+  const w=wards.findIndex((_,i)=>i&&cleared(p,i-1)<needed(i))
+  if(w>0){const left=needed(w)-cleared(p,w-1);goals.push([left,wards[w].department+' opens',left+(left===1?' more patient':' more patients')])}
+  const rung=steps.find(([c,r])=>n<c||p.rep<r)
+  if(rung){
+    const left=rung[0]-n
+    goals.push([Math.max(left,(rung[1]-p.rep)/15),'Promotion to '+rung[2],left>0?left+(left===1?' more patient':' more patients'):rung[1]-p.rep+' more REP'])
+  }
+  const afford=shop.map(i=>[i,offer(p,i)]).filter(([i,o])=>!o.owned&&(!o.why||o.why.startsWith('Need'))).sort((a,b)=>a[1].cost-b[1].cost)
+  const buy=afford.filter(([,o])=>!o.why).at(-1)||afford[0]
+  if(buy)goals.push([buy[1].why?(buy[1].cost-p.cash)/250:.5,buy[0].name,buy[1].why?money(buy[1].cost-p.cash)+' to go':'You can afford it'])
+  return goals.sort((a,b)=>a[0]-b[0]).map(([,what,far])=>[what,far])
 }
 
 // This is called once on the transition to a terminal state. Practice shifts

@@ -61,6 +61,13 @@ pub struct Hand {
     pub jaw: f32 = 0.0
     pub owner: u32 = NONE
     pub waiting: bool = false
+    /// Pressing on something that leaks, rather than working.
+    pub plug: bool = false
+    /// Motor speed, how hard the work pushes back, and the last recoil. All 0 to 1.
+    pub run: f32 = 0.0
+    pub load: f32 = 0.0
+    pub kick: f32 = 0.0
+    pub spin: f32 = 0.0
 }
 
 pub struct Round {
@@ -113,6 +120,16 @@ pub struct Round {
     /// What a bare fingertip rests on, and how many times one has landed.
     pub feeling: [u32;2] = [NONE;2]
     pub touches: u32 = 0
+    pub artery: Artery = Artery {}
+    /// What the last step earned, and how it is being kept score of.
+    pub said: Praise = Praise {}
+    pub slips: u32 = 0
+    pub since: f32 = 0.0
+    /// Trouble has its own dice, so that a gorier setting is never an unluckier one.
+    pub fate: anatomy.Dice = anatomy.Dice {}
+    pub thumped: f32 = 0.0
+    pub flying: u32 = NONE
+    pub airborne: f32 = 0.0
 }
 
 pub fn Round.new(opt: Options) -> Round {
@@ -124,7 +141,7 @@ pub fn Round.new(opt: Options) -> Round {
     let width = std.f32.clamp(0.97 + dice.signed()*0.045 + (profile(c.species).scale - 1.0)*0.24, 0.89, 1.075)
     let m = Monitor.new(c, opt, mut dice)
     let fluid = anatomy.Fluid.new(opt.seed ^ 67191,opt.gore,opt.quality)
-    let r = Round { opt, chart: c, dice, monitor: m, fluid, width }
+    let r = Round { opt, chart: c, dice, monitor: m, fluid, width, fate: anatomy.Dice { state: opt.seed ^ 90217 } }
     r.parts.reserve(anatomy.SLOTS)
     for i in 0..anatomy.SLOTS { r.parts.push(anatomy.Part {}) }
     for i in 0..9u64 {
@@ -219,6 +236,8 @@ pub fn Round.prepare(mut r: Round, first: bool) {
     r.charging = NONE
     r.meter = 0.0
     r.stage_id += 1
+    r.slips = r.monitor.mistakes
+    r.since = r.clock
     if s.action == OP_SCAN && r.parts[j].status != anatomy.REMOVED { r.parts[j].hidden = true }
     if s.action == OP_IMPLANT || s.action == OP_GRAFT { r.stock(s.item) }
     if s.action == OP_SET {
@@ -291,17 +310,21 @@ pub fn Round.finish_step(mut r: Round, hand: u32) {
         r.skin.changing = true
         r.monitor.leak = 0.0
     }
+    r.judge()
     r.progress += 1
     r.monitor.bonus = 0.65
     r.monitor.stress *= 0.68
     if r.opt.mode == SPEED { r.monitor.timer += 1.0 }
     r.ttl = 0.0
     if r.progress >= r.chart.count {
+        r.artery.live = false
+        r.monitor.gush = 0.0
         r.monitor.discharge(r.chart,r.opt)
         r.cue(SFX_WIN, r.location)
     } else {
         r.cue(SFX_CLEAR, r.location)
         r.prepare(false)
+        r.burst_artery(a)
     }
 }
 

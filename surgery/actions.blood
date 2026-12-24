@@ -1,5 +1,46 @@
 namespace surgery
 
+/// How far each instrument jumps in the hand when it does its job.
+fn recoil(tool: u32) -> f32 {
+    match tool {
+        OP_STAPLE => 1.0
+        OP_PLUNGE => 0.9
+        OP_PULSE => 1.0
+        OP_SNIP => 0.42
+        OP_DRILL => 0.55
+        OP_IMPLANT => 0.6
+        OP_SAW => 0.34
+        OP_SPREAD => 0.3
+        _ => 0.10
+    }
+}
+
+/// How hard living tissue pushes back on each one. Bone more than skin, air not at all.
+fn Round.grain(r: Round, tool: u32, p: math.Vec3) -> f32 {
+    let bone = r.target.action == OP_SAW || r.target.action == OP_DRILL
+    let near = gap(p,r.guide()) < 0.085
+    match tool {
+        OP_SAW => if bone && near { 1.0 } else { 0.55 }
+        OP_DRILL => if bone && near { 0.90 } else { 0.45 }
+        OP_PLUNGE => 0.75
+        OP_SPREAD => 0.62
+        OP_TRACE => 0.48
+        OP_SEW => 0.34
+        OP_SNIP => 0.40
+        OP_DRAIN => 0.30
+        OP_SCAN | OP_SCOPE => 0.22
+        _ => 0.12
+    }
+}
+
+/// The highest thing under the point of an instrument. Steel stops there; fingers don't.
+fn Round.surface(r: Round, p: math.Vec3) -> f32 {
+    if std.f32.abs(p.x) > 0.188 || std.f32.abs(p.z) > 0.188 { return -1.0 }
+    let open = r.skin.spread*(1.0-r.skin.closure)
+    if open < 0.35 || std.f32.abs(p.x) > 0.165*open { return 0.050-1.2*p.x*p.x-0.29*p.z*p.z }
+    0.014
+}
+
 /// Effects at the point of contact survive the action that caused them.
 pub fn Round.contact(mut r: Round, h: u32, a: u32, p: math.Vec3) {
     let j = r.target.slot.to_u64()
@@ -43,6 +84,7 @@ pub fn Round.contact(mut r: Round, h: u32, a: u32, p: math.Vec3) {
         r.monitor.leak *= 0.72
     }
     let i = h.to_u64()
+    r.hands[i].kick = recoil(k)
     if r.hands[i].delay <= 0.0 || clicking(a) {
         r.cue(if k == BARE { SFX_SPLAT } else { k },p,h,0.84)
         r.hands[i].delay = if a == OP_SCAN || a == OP_SCOPE { 0.42 } else { 0.124 }
@@ -64,6 +106,7 @@ pub fn Round.charge(mut r: Round, h: u32, elapsed: f32, at: bool, released: bool
     if released {
         if at && r.meter >= 0.47 && r.meter <= 0.84 {
             r.cue(SFX_CRACK, r.guide(), h)
+            r.hands[h.to_u64()].kick = 1.0
             r.finish_step(h)
         } else {
             r.monitor.shocked = 0.28

@@ -1,0 +1,244 @@
+/// Everybody on the table has a face, and an opinion. Eyelids, eyes, brows, mouth
+/// and hands follow the meters, so the room can be read without reading the wall.
+namespace surgery
+
+struct Face {
+    head: bxr.Entity
+    mask: bxr.Entity
+    lid: Vec<bxr.Entity>
+    white: Vec<bxr.Entity>
+    iris: Vec<bxr.Entity>
+    pupil: Vec<bxr.Entity>
+    brow: Vec<bxr.Entity>
+    paw: Vec<bxr.Entity>
+    fore: Vec<bxr.Entity>
+    lips: bxr.Entity
+    mouth: bxr.Entity
+    tongue: bxr.Entity
+    teeth: bxr.Entity
+    flat_hand: [bxr.MeshId;2]
+    thumb: bxr.MeshId
+    species: u32
+    skin: u32
+    width: f32
+    /// 0 shut, 1 open, more than that alarmed.
+    lids: f32 = 0.0
+    open: f32 = 0.0
+    lift: f32 = 0.0
+    look: math.Vec3 = math.Vec3.ZERO
+    wake: f32 = 0.0
+    /// Mouth, in room space. Voices come from here.
+    at: math.Vec3 = math.Vec3.ZERO
+    jolt: f32 = 0.0
+}
+
+fn head_width(id: u32) -> f32 { if id == BODY_BEAST { 0.133 } else if id == BODY_ALIEN { 0.115 } else { 0.099 } }
+fn eye_scale(id: u32) -> f32 { if id == BODY_ALIEN { 1.62 } else if id == BODY_BEAST { 1.06 } else { 1.24 } }
+
+/// Half a shell. Turned about the ear-to-ear axis it opens and closes over an eye.
+fn eyelid(c: u32, finish: u32) -> bxr.geo.Mesh {
+    let m = model(16)
+    let profile: Vec<math.Vec2> = []
+    for i in 0..=7u64 {
+        let a = HALF_PI*i.to_f32()/7.0
+        profile.push(math.Vec2.new(cosine(a),sine(a)))
+    }
+    m.append(bxr.geo.lathe(profile,18),math.Vec3.ZERO,math.Vec3.ONE,math.Quat.IDENTITY,c,finish)
+    // Lashes, or whatever is left of them.
+    m.hoop(v(0.0,0.02,0.0),1.0,0.07,0x3b2420,MATTE,math.Quat.IDENTITY,18)
+    move m.mesh
+}
+
+fn breathing_mask() -> bxr.geo.Mesh {
+    let m = model(16)
+    m.ball(v(0.0,0.0,0.0),v(0.040,0.026,0.036),0x558c89,ENAMEL)
+    m.hoop(v(0.0,-0.006,0.0),0.036,0.005,0x2f5f60,GRIP)
+    m.drum(v(0.0,0.027,0.006),0.019,0.022,TEAL,ENAMEL)
+    m.hoop(v(0.0,0.038,0.006),0.018,0.004,SILVER,METAL)
+    for s in [-1.0f32,1.0] { m.arc(v(0.030*s,0.0,0.0),v(0.078*s,-0.004,-0.004),v(0.098*s,-0.072,-0.010),0.004,0x41908d,MATTE) }
+    move m.mesh
+}
+
+/// A patient's own hand, wrist at the origin, fingers along +Z, palm down.
+fn patient_hand(id: u32, thumb: bool, side: f32) -> bxr.geo.Mesh {
+    let m = model(11)
+    let c = profile(id).skin
+    let f = if id == BODY_ROBOT { ENAMEL } else { DERMIS }
+    let big: f32 = if id == BODY_BEAST { 1.32 } else { 1.0 }
+    m.ball(v(0.0,0.002,0.034).scale(big),v(0.031,0.015,0.036).scale(big),c,f)
+    m.taper(v(0.0,0.0,-0.050),v(0.0,0.0,0.012),0.027*big,0.021*big,c,f,11)
+    for k in 0..4u64 {
+        let x = (k.to_f32()-1.5)*0.0148*big*side
+        let long: f32 = (if k == 0 { 0.80 } else if k == 3 { 0.84 } else { 1.0 })*big*(if id == BODY_ALIEN { 1.34 } else { 1.0 })
+        let r = 0.0078*big
+        let a = v(x,0.003,0.060*big)
+        let b = if thumb { a.add(v(0.0,-0.020,0.014).scale(big)) } else { a.add(v(x*0.14,-0.003,0.027*long)) }
+        let d = if thumb { b.add(v(0.0,-0.010,-0.024).scale(big)) } else { b.add(v(x*0.10,-0.011,0.023*long)) }
+        m.ball(a,math.Vec3.splat(r*1.18),c,f)
+        m.taper(a,b,r*1.08,r,c,f)
+        m.ball(b,math.Vec3.splat(r*1.06),c,f)
+        m.taper(b,d,r,r*0.82,c,f)
+        m.ball(d,math.Vec3.splat(r*0.84),c,f)
+        if id == BODY_BEAST || id == BODY_ZOMBIE { m.taper(d,d.add(d.sub(b).normalize_or_zero().scale(0.013)),r*0.6,0.001,0x4a3a2a,ENAMEL) }
+    }
+    let a = v(-0.024*side,0.004,0.022).scale(big)
+    let b = (if thumb { v(-0.031*side,0.030,0.036) } else { v(-0.044*side,0.0,0.040) }).scale(big)
+    let d = (if thumb { v(-0.029*side,0.057,0.034) } else { v(-0.049*side,-0.005,0.060) }).scale(big)
+    m.taper(a,b,0.012*big,0.0095*big,c,f)
+    m.ball(b,math.Vec3.splat(0.0100*big),c,f)
+    m.taper(b,d,0.0095*big,0.0078*big,c,f)
+    m.ball(d,math.Vec3.splat(0.0084*big),c,f)
+    // Admission bracelet.
+    m.hoop(v(0.0,0.0,-0.018),0.0265*big,0.0042,PEARL,GRIP,rx(HALF_PI))
+    m.box(v(0.0,0.0275*big,-0.018),v(0.022,0.003,0.012),RED_INK,GRIP,0.001)
+    move m.mesh
+}
+
+fn Face.new(mut w: bxr.World, pal: Palette, r: Round) -> Face {
+    let id = r.chart.species
+    let c = profile(id).skin
+    let zero = math.Vec3.ZERO
+    let wet = w.material(bxr.Material { color:math.Vec3.ONE,roughness:0.13,metallic:0.0 })
+    let orb = w.mesh(bxr.geo.icosphere(1.0,2))
+    let lid = w.mesh(eyelid(c,if id == BODY_ROBOT { ENAMEL } else { DERMIS }))
+    let hair = model(9)
+    hair.ball(zero,v(0.037,0.010,0.011),if id == BODY_ALIEN || id == BODY_WRAITH || id == BODY_ROBOT { c } else { 0x482c24 },if id == BODY_ROBOT { ENAMEL } else { DERMIS })
+    let brow = mesh_of(mut w,move hair)
+    let open = [w.mesh(patient_hand(id,false,-1.0)),w.mesh(patient_hand(id,false,1.0))]
+    let thumb = w.mesh(patient_hand(id,true,1.0))
+    let glows = id == BODY_ROBOT || id == BODY_WRAITH
+    Face {
+        head: w.spawn(w.mesh(patient_head(r)),pal.paint,zero)
+        mask: w.spawn(w.mesh(breathing_mask()),pal.paint,zero)
+        lid: pool(mut w,lid,pal.paint,2)
+        white: pool(mut w,orb,if glows { pal.ink } else { wet },2)
+        iris: pool(mut w,orb,wet,2)
+        pupil: pool(mut w,orb,wet,2)
+        brow: pool(mut w,brow,pal.paint,2)
+        paw: pool(mut w,open[0],pal.paint,2)
+        fore: pool(mut w,pal.rod,wet,2)
+        lips: w.spawn(pal.ring,wet,zero)
+        mouth: w.spawn(orb,wet,zero)
+        tongue: w.spawn(orb,wet,zero)
+        teeth: w.spawn(orb,wet,zero)
+        flat_hand: open
+        thumb
+        species: id
+        skin: c
+        width: head_width(id)
+    }
+}
+
+/// Follows whatever the meters are doing. `talk` is how far a word opens the mouth.
+fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec3, talk: f32, dt: f32) {
+    let m = r.monitor
+    let t = r.clock
+    let id = f.species
+    let still: f32 = if r.opt.reduced { 0.25 } else { 1.0 }
+    let awake = m.code == AWAKE
+    let gone = m.code == FLATLINE || (m.result > RECOVERED && m.result != DEMO)
+    let won = m.result == RECOVERED
+    let hurt = sat(m.reaction*2.4)
+    let drowsy = sat((58.0-m.sleep)/40.0)
+    // A sleeper's lids flicker long before they open.
+    let flutter = if drowsy > 0.05 && sine(t*1.9)+sine(t*3.1) > 1.2 { 0.22*drowsy } else { 0.0 }
+    let want = if awake { 1.36 } else if gone { 0.62 } else if won { 0.94 } else { std.f32.max(0.05+0.62*drowsy*drowsy+flutter,hurt*1.15) }
+    // Anyone who can see blinks.
+    let blink = std.f32.rem_euclid(t,3.7) < 0.12 && !gone && want > 0.5 && !awake
+    f.lids += ((if blink { 0.0 } else { want })-f.lids)*sat(dt*(if hurt > 0.0 || awake { 20.0 } else { 8.0 }))
+    f.lift += (number(awake)-f.lift)*sat(dt*(if awake { 7.0 } else { 4.0 }))
+    f.wake += (number(won)-f.wake)*sat(dt*2.2)
+    let snore = 0.10+0.09*sine(t*1.91)
+    let gape = if awake { 0.75+0.25*sine(t*23.0)*still } else if gone { 0.55 } else { std.f32.max(std.f32.max(snore*(1.0-f.wake),talk),hurt*0.8) }
+    f.open += (gape-f.open)*sat(dt*22.0)
+    let shake = (sine(t*19.0)*hurt*0.17*m.temper.thrash+f.lift*0.20*sine(t*11.0))*still
+    let nod = talk*0.05*sine(t*9.0)*still
+    let size = profile(id).scale
+    let tilt = 0.60+0.62*f.lift+0.22*f.wake+nod
+    let at = v(0.0,0.078+0.0024*sine(t*1.91)+0.075*f.lift+0.018*hurt+0.02*f.wake,-0.421+0.022*f.lift)
+    let q = rz(shake).mul(rx(tilt)).mul(ry(shake*0.8))
+    b.place(mut w,f.head,at,q,math.Vec3.splat(size))
+    f.at = b.world(at.add(q.mul_vec3(v(0.0,0.12,0.066).scale(size))))
+    // The mask stays on until they sit up. Then it doesn't.
+    let on = at.add(q.mul_vec3(v(0.0,if id == BODY_ROBOT { 0.128 } else { 0.128 },0.014).scale(size)))
+    let off = v(-0.135,0.045,-0.292)
+    let slip = std.f32.max(f.lift,f.wake)
+    b.place(mut w,f.mask,on.lerp(off,slip),q.slerp(rz(0.9),slip),math.Vec3.splat(0.94))
+    let scale = eye_scale(id)
+    let target = b.local(eye)
+    let glow = id == BODY_ROBOT || id == BODY_WRAITH
+    for i in 0..2u64 {
+        let s = bxr.input.side(i)
+        let x = s*f.width*0.422
+        let socket = v(x*(if id == BODY_ALIEN { 1.15 } else { 1.0 }),if id == BODY_ROBOT { 0.104 } else { 0.098 },-0.024)
+        let ball = v(0.0255,0.0215,0.0245).scale(scale*size)
+        let p = at.add(q.mul_vec3(socket.scale(size)))
+        b.place(mut w,f.white[i],p,q,ball)
+        visible(mut w,f.white[i],true)
+        color(mut w,f.white[i],if gone && glow { 0x1a2a2c } else if id == BODY_WRAITH { 0xbfeef2 } else if id == BODY_ROBOT { if awake || hurt > 0.3 { 0xff3b30 } else { 0x4fd8c0 } } else if id == BODY_ALIEN { 0x120d24 } else if id == BODY_ZOMBIE { 0xd8d59a } else { 0xf2ead8 })
+        // Straight at whoever is holding the knife, unless nobody is home.
+        let toward = q.conjugate().mul_vec3(target.sub(p)).normalize_or_zero()
+        let look = if gone { v(0.10*s,0.62,-0.78) } else { v(std.f32.clamp(toward.x,-0.55,0.55)+0.05*sine(t*2.3),0.9,std.f32.clamp(toward.z,-0.35,0.45)) }
+        let n = look.normalize_or_zero()
+        let front = p.add(q.mul_vec3(v(n.x*ball.x,n.y*ball.y,n.z*ball.z).scale(0.80)))
+        let wide = if awake || hurt > 0.5 { 0.62 } else { 1.0 }
+        let turn = q.mul(math.Quat.from_rotation_arc(math.Vec3.Y,n))
+        // Shut means shut. Nothing shows through the lid.
+        let seen = !glow && f.lids > 0.20
+        visible(mut w,f.iris[i],seen)
+        visible(mut w,f.pupil[i],seen)
+        if seen {
+            b.place(mut w,f.iris[i],front,turn,v(0.0118,0.0060,0.0118).scale(scale*size))
+            color(mut w,f.iris[i],if id == BODY_ALIEN { 0x5af0d0 } else if id == BODY_ZOMBIE { 0x93b04a } else if id == BODY_BEAST { 0xe0a020 } else { 0x3f7f8c })
+            b.place(mut w,f.pupil[i],front.add(q.mul_vec3(n.scale(0.0022*scale))),turn,v(0.0062*wide,0.0050,0.0062*wide*(if id == BODY_BEAST { 1.5 } else { 1.0 })).scale(scale*size))
+            color(mut w,f.pupil[i],0x05080a)
+        }
+        visible(mut w,f.lid[i],true)
+        let swing = 0.06-2.05*sat(f.lids*0.74)
+        b.place(mut w,f.lid[i],p,q.mul(rx(swing)),ball.scale(1.10))
+        // One brow always arrives before the other.
+        visible(mut w,f.brow[i],true)
+        let raise = 0.012*sat(f.lids-0.55)+0.010*hurt+0.007*f.lift
+        let knit = if awake || hurt > 0.2 { -0.34 } else if won { -0.12 } else { 0.24 }
+        b.place(mut w,f.brow[i],at.add(q.mul_vec3(v(x*1.05,0.110,-0.060-raise-(if i == 0 { 0.003*drowsy } else { 0.0 })).scale(size))),q.mul(ry(knit*s)),math.Vec3.splat(size*(if id == BODY_BEAST { 1.35 } else { 1.0 })))
+    }
+    let speaks = id != BODY_ROBOT
+    for e in [f.lips,f.mouth,f.tongue,f.teeth] { visible(mut w,e,speaks) }
+    if speaks {
+        let wide = 0.030*(if won { 1.32 } else { 1.0+0.25*f.lift })*(if id == BODY_BEAST { 1.4 } else { 1.0 })
+        let tall = 0.0040+0.0165*f.open
+        let hole = at.add(q.mul_vec3(v(0.0,0.1005,0.070).scale(size)))
+        let dip = q.mul(rx(0.16))
+        b.place(mut w,f.mouth,hole,dip,v(wide,0.0060,tall).scale(size))
+        color(mut w,f.mouth,0x2a0509)
+        b.place(mut w,f.lips,hole.add(q.mul_vec3(v(0.0,0.0010,0.0))),dip,v(wide*1.02,0.09,tall*1.10).scale(size))
+        color(mut w,f.lips,if id == BODY_ZOMBIE { 0x5d6b50 } else if id == BODY_ALIEN { 0x3d6d86 } else if id == BODY_WRAITH { 0x7d6296 } else { 0x9b4a45 })
+        b.place(mut w,f.teeth,hole.add(q.mul_vec3(v(0.0,0.0035,-tall*0.72).scale(size))),dip,v(wide*0.66,0.0042,0.0046).scale(size))
+        color(mut w,f.teeth,if id == BODY_ZOMBIE { 0xb8a768 } else { 0xf0e9d6 })
+        // Out of the corner of the mouth, the way it always goes.
+        let out: f32 = if gone { 1.0 } else { 0.0 }
+        b.place(mut w,f.tongue,hole.add(q.mul_vec3(v(0.013*out,0.0030+0.004*out,tall*0.45+0.017*out).scale(size))),dip.mul(ry(-0.35*out)),v(0.0135,0.0048,0.0085+0.017*out).scale(size))
+        color(mut w,f.tongue,if id == BODY_ALIEN { 0x7a5fd0 } else { 0xc8505c })
+    }
+    // Hands strapped down either side. They drum, clench, flail, and approve.
+    for i in 0..2u64 {
+        let s = bxr.input.side(i)
+        let e = f.paw[i]
+        let mesh = if i == 1 && won && f.wake > 0.35 { f.thumb } else { f.flat_hand[i] }
+        visible(mut w,e,!r.opt.demo)
+        let phase = t*17.0+i.to_f32()*2.1
+        let restful = v(0.240*s,0.014+0.012*hurt,0.232)
+        let wild = v((0.255+0.06*sine(phase*0.61))*s,0.30+0.07*sine(phase),0.02+0.09*cosine(phase*0.8))
+        let cheer = v(0.236*s,0.125,0.205)
+        let p = restful.lerp(cheer,if i == 1 { f.wake } else { 0.0 }).lerp(wild,f.lift*(0.35+0.65*still))
+        let twitch = if sine(t*0.83+i.to_f32()*2.0) > 0.94 { 0.10*sine(t*31.0)*still } else { 0.0 }
+        let turn = ry(-0.12*s).mul(rx(0.14+twitch-0.5*hurt-1.9*f.lift)).mul(rz(0.25*s*(1.0-f.wake)+0.5*f.lift*sine(phase*0.7)))
+        if w.mesh_of(e).raw != mesh.raw { w.set_look(e,mesh,w.material_of(e)) }
+        b.place(mut w,e,p,turn,math.Vec3.ONE)
+        let elbow = v(0.262*s,-0.030,0.02)
+        let wrist = p.add(turn.mul_vec3(v(0.0,0.0,-0.045)))
+        let bare = f.lift > 0.03 || (i == 1 && f.wake > 0.03)
+        visible(mut w,f.fore[i],bare)
+        if bare { line(mut w,f.fore[i],b.world(elbow),b.world(wrist),0.0225*b.zoom); color(mut w,f.fore[i],f.skin) }
+    }
+}

@@ -21,7 +21,7 @@ export class Immersive {
     this.frame=this.frame.bind(this)
     this.pulse=this.pulse.bind(this)
     this.offset=0;this.selectedMode=0;this.frames=0
-    this.last=0;this.production=false
+    this.last=0;this.shown=0;this.stamped=0;this.production=false
     this.xr.session.requestAnimationFrame(this.frame)
   }
   get s(){return this.game.stage.sim}
@@ -56,7 +56,15 @@ export class Immersive {
   pause(){
     if(!this.game.terminal&&!this.game.transition)this.page('pause')
   }
-  result(){this.deal();this.page('result')}
+  result(){this.deal();this.shown=this.last*.001;this.stamped=0;this.page('result')}
+  // The stars go on one at a time, and each lands in both hands.
+  stamp(time){
+    const s=this.s,due=Math.min(s.state[28],Math.floor((time-this.shown-.5)/.4)+1)
+    if(!s.settled?.win||s.options.lesson||due<=this.stamped)return
+    this.stamped=due
+    audio.play(22,.9);audio.play(due===3?26:19,due===3?.8:.5)
+    for(let i=0;i<2;i++)this.pulse(i,.5+.16*due,50)
+  }
   // What the clipboards offer, at most three. The middle one is the way forward.
   deal(){
     const g=this.game,s=this.s,o=s.options,p=this.p,won=s.settled.win
@@ -93,6 +101,7 @@ export class Immersive {
     if(key)this.line={key,until:time+7}
     if(!this.line)return
     const side=s.settings.left?-1:1
+    if(audio.mouth&&!/flatline|awake|artery|alarm/.test(this.line.key))return
     const heard=s.settings.voice===false||audio.speak(this.line.key,[a[60]+.55*side,a[61]+.48,a[62]-.3])
     if(heard||time>this.line.until)this.line=null
   }
@@ -120,6 +129,7 @@ export class Immersive {
     Object.assign(this.p.settings,preferences({...this.p.settings,...values}))
     this.s.configure(valuesFrom(this.p,this.s))
     audio.set(this.p.settings.mute?0:this.p.settings.volume)
+    audio.tune(this.p.settings.music)
     this.game.save.write()
     this.board.dirty=true
   }
@@ -212,7 +222,7 @@ export class Immersive {
         return
       }
       this.fitted()
-      audio.events(s,this.pulse)
+      g.bedside.step(s,now*.001,this.pulse)
       if(a[10]&&!g.terminal)g.finish()
       else if(a[59]===1){
         if(this.mode==='play')this.pause()
@@ -230,6 +240,7 @@ export class Immersive {
         }
       }
       if(g.transition||this.xr.ended)return
+      if(this.mode==='result')this.stamp(now*.001)
       this.talk(now*.001)
       if(this.charts.stale){
         this.charts.draw(this.cards)

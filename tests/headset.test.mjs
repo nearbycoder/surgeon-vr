@@ -34,9 +34,12 @@ test('a first visit goes through orientation by hand, then grabs the first patie
     const trace=async()=>{const n=a()[16];await seek('right',()=>{const g=guide();return [g[0],a()[61]+.055,g[2]]},{tip:true,near:0,limit:160,stop:()=>a()[16]!==n||a()[10]})}
     const push=async(x,side,stop)=>{
       const at=y=>spot(x,.048+a()[380]+y,-.331+a()[381])
-      press(1,'squeeze',side);await tick(4)
-      await seek(side,()=>at(.07),{finger:true});await seek(side,()=>at(-.012),{finger:true,step:.02,near:.003,stop});await seek(side,()=>at(.12),{finger:true})
-      await squeeze(0,side)
+      // A long frame can swallow a poke. Anyone would poke again.
+      for(let n=0;n<4&&!stop();n++){
+        press(1,'squeeze',side);await tick(4)
+        await seek(side,()=>at(.07),{finger:true});await seek(side,()=>at(-.012),{finger:true,step:.02,near:.003,stop});await seek(side,()=>at(.12),{finger:true})
+        await squeeze(0,side);await tick(6)
+      }
     }
     await lesson(1);await seek('right',spot(.2,.3,.1));await seek('left',spot(-.2,.3,.1));await passed(1)
     await lesson(2);await seek('right',spot(.18,.24,-.17));await seek('left',spot(-.18,.24,-.17));await passed(2)
