@@ -1,0 +1,190 @@
+/// Blood XR host ABI, adapted from the MIT experience template. No browser or
+/// device handles enter the simulation. All positions are in table metres.
+namespace surgery
+
+struct State {
+    world: bxr.World
+    games: Vec<Game> = []
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = 4096
+    cfg[bxr.abi.CFG_MAX_DRAWS] = 384
+    cfg[bxr.abi.CFG_MAX_EVENTS] = bxr.MAX_EVENTS.to_u32()
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_HANDS | bxr.abi.WANT_NO_MENU
+    cfg[bxr.abi.CFG_TARGET_HZ] = 90
+    std.hot.box_new<State>(State { world: bxr.World.new() })
+}
+
+@export("ve_start")
+pub fn ve_start(h: u64, config: [f32]) {
+    let (lease,s) = open(h)
+    if config.len() < 40 || !s.games.is_empty() { close(move lease,move s); return }
+    let opt = Options {
+        id: std.num.min(config[0].to_u32(),CASE_COUNT-1)
+        mode: std.num.min(config[1].to_u32(),COOP)
+        seed: config[2].to_u32()
+        shift: config[3].to_u32()
+        difficulty: config[4].to_u32()
+        gore: std.f32.clamp(config[5],0.0,2.0)
+        quality: config[6].to_u32()
+        precision: std.f32.clamp(config[7],0.70,1.6)
+        room: config[8].to_u32()
+        uniform: config[9].to_u32()
+        demo: config[10] != 0.0
+        body: config[11].to_u32()
+        auto_tool: config[12] != 0.0
+        left: config[13] != 0.0
+        reduced: config[14] != 0.0
+        zone: config[15].to_u32()
+    }
+    for i in 0..SHOP_COUNT.to_u64() { opt.gear[i] = std.num.min(config[16+i].to_u32(),price(i.to_u32()).1) }
+    s.games.push(new_game(mut s.world,opt))
+    close(move lease,move s)
+}
+
+@export("ve_control")
+pub fn ve_control(h: u64, input: [f32]) {
+    let (lease,s) = open(h)
+    if input.len() >= 64 && !s.games.is_empty() { s.games[0].control(input) }
+    close(move lease,move s)
+}
+
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease,s) = open(h)
+    if s.games.is_empty() { s.games.push(new_game(mut s.world,Options {})) }
+    let f = bxr.input.Frame.decode(input)
+    s.world.rig.apply(mut f)
+    bxr.input.write_views(f, mut input)
+    s.world.begin()
+    update(mut s.games[0],mut s.world,f)
+    s.world.finish(f,mut out,mut inst,mut draws,mut events,mut env)
+    close(move lease,move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease,s) = open(h)
+    s.world.mesh_info(id,mut out)
+    close(move lease,move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64,id: u32,mut verts: [f32],mut indices: [u32]) {
+    let (lease,s) = open(h)
+    s.world.copy_mesh(id,mut verts,mut indices)
+    close(move lease,move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64,mut out: [f32]) {
+    let (lease,s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease,move s)
+}
+
+@export("bxr_copy_text")
+pub fn bxr_copy_text(h: u64,id: u32,mut out: [u8]) -> u32 {
+    let (lease,s) = open(h)
+    let n = s.world.copy_text(id,mut out)
+    close(move lease,move s)
+    n
+}
+
+@export("bxr_loaded")
+pub fn bxr_loaded(h: u64,kind: u32,id: u32,radius: f32,triangles: u32) {
+    let (lease,s) = open(h)
+    s.world.loaded(kind,id,radius,triangles)
+    close(move lease,move s)
+}
+
+@export("bxr_restore")
+pub fn bxr_restore(h: u64,key: [u8],value: [u8]) {
+    let (lease,s) = open(h)
+    s.world.restore(key,value)
+    close(move lease,move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { let _ = std.hot.box_take<State>(h) }
+
+fn write3(mut out: [f32], at: u64, p: math.Vec3) {
+    out[at] = p.x
+    out[at+1] = p.y
+    out[at+2] = p.z
+}
+
+fn report(g: Game, mut out: [f32]) {
+    let r = g.round
+    let m = r.monitor
+    let stats = [
+        m.blood,m.oxygen,m.sleep,m.bpm,m.pressure,m.phase,m.leak,m.elapsed,
+        m.timer,number(m.timed),m.result.to_f32(),m.incident.to_f32(),m.event_time,m.bags.to_f32(),m.air_wait,m.gas_wait,
+        r.progress.to_f32(),r.chart.count.to_f32(),r.target.action.to_f32(),r.target.slot.to_f32(),
+        r.target.item.to_f32(),r.node.to_f32(),r.route.count.to_f32(),r.meter,r.message.to_f32(),r.ttl,
+        m.mistakes.to_f32(),m.score.to_f32(),m.grade.to_f32(),m.satisfaction.to_f32(),m.recovery.to_f32(),
+        m.cash.to_f32(),m.rep.to_f32(),m.saves.to_f32(),m.failed_events.to_f32(),m.bonus,m.shocked,
+        r.removed.to_f32(),r.fluid.active.to_f32(),r.fluid.wet.to_f32(),r.fluid.total.to_f32(),r.fluid.spray,
+        r.skin.spread, r.skin.closure, r.reservoir, r.selection.to_f32(), r.count.to_f32(), r.clock,
+        r.chart.species.to_f32(),r.chart.ward.to_f32(),r.chart.room.to_f32(),r.chart.zone.to_f32(),
+        r.hands[0].tool.to_f32(),r.hands[1].tool.to_f32(),r.hands[0].heat,r.hands[1].heat,
+        r.hands[0].cargo.to_f32(),r.hands[1].cargo.to_f32(),r.free.to_f32(),g.panel_event.to_f32(),
+        g.bench.center.x,g.bench.center.y,g.bench.center.z,g.bench.zoom
+    ]
+    for i in 0..64u64 { out[i] = stats[i] }
+    write3(mut out,64,r.guide())
+    write3(mut out,67,g.panel[0])
+    write3(mut out,70,g.panel[1])
+    write3(mut out,73,r.hands[0].tip)
+    write3(mut out,76,r.hands[1].tip)
+    out[79] = r.stage_id.to_f32()
+    for i in 0..12u64 { write3(mut out,80+i*3,r.route.p[i]) }
+    for i in 0..24u64 { out[116+i] = r.chart.steps[i].to_f32() }
+    for i in 0..anatomy.SLOTS {
+        let p = r.parts[i]
+        let j = 140+i*6
+        out[j] = p.kind.to_f32()
+        out[j+1] = if p.hidden { -1.0 } else { p.status.to_f32() }
+        write3(mut out,j+2,p.pos)
+        out[j+5] = p.health
+    }
+    for i in 0..r.count.to_u64() {
+        let event = r.cues[i]
+        let j = 240+i*8
+        out[j] = event.id.to_f32()
+        write3(mut out,j+1,g.bench.world(event.pos))
+        out[j+4] = event.hand.to_f32()
+        out[j+5] = event.intensity
+        out[j+6] = event.ms
+        out[j+7] = event.gain
+    }
+}
+
+@export("ve_report")
+pub fn ve_report(h: u64,mut out: [f32]) {
+    let (lease,s) = open(h)
+    if out.len() >= 336 && !s.games.is_empty() { report(s.games[0],mut out) }
+    close(move lease,move s)
+}

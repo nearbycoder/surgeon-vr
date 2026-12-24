@@ -1,0 +1,295 @@
+namespace surgery
+
+pub const SFX_SLICE: u32 = 16
+pub const SFX_SPLAT: u32 = 17
+pub const SFX_CRACK: u32 = 18
+pub const SFX_CLEAR: u32 = 19
+pub const SFX_FAULT: u32 = 20
+pub const SFX_BEEP: u32 = 21
+pub const SFX_PAN: u32 = 22
+pub const SFX_ALARM: u32 = 23
+pub const SFX_FAIL: u32 = 24
+pub const SFX_GAS: u32 = 25
+pub const SFX_WIN: u32 = 26
+pub const SFX_GHOST: u32 = 27
+pub const SFX_TICK: u32 = 28
+pub const SFX_DROP: u32 = 29
+pub const SFX_HEART: u32 = 30
+
+@derive(Copy)
+pub struct Cue {
+    pub id: u32 = 0
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub hand: u32 = NONE
+    pub intensity: f32 = 0.0
+    pub ms: f32 = 0.0
+    pub gain: f32 = 1.0
+}
+
+@derive(Copy)
+pub struct Pointer {
+    pub active: bool = false
+    pub held: bool = false
+    pub grip: bool = false
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub direct: bool = false
+    pub strength: f32 = 1.0
+}
+
+@derive(Copy)
+pub struct Hand {
+    pub tool: u32 = 0
+    pub pointer: Pointer = Pointer {}
+    pub previous: math.Vec3 = math.Vec3.ZERO
+    pub tip: math.Vec3 = math.Vec3.ZERO
+    pub vel: math.Vec3 = math.Vec3.ZERO
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub cargo: u32 = NONE
+    pub latched: bool = false
+    pub heat: f32 = 0.0
+    pub cool: f32 = 0.0
+    pub delay: f32 = 0.0
+    pub grace: f32 = 0.0
+    pub job: bool = false
+    pub pressure: f32 = 0.0
+    pub time: f32 = 0.0
+    pub stain: f32 = 0.0
+    pub jaw: f32 = 0.0
+    pub owner: u32 = NONE
+    pub waiting: bool = false
+}
+
+pub struct Round {
+    pub opt: Options
+    pub chart: Chart
+    pub dice: anatomy.Dice
+    pub monitor: Monitor
+    pub fluid: anatomy.Fluid
+    pub skin: anatomy.Tissue = anatomy.Tissue {}
+    pub parts: Vec<anatomy.Part> = []
+    pub hands: [Hand; 2] = [Hand {}; 2]
+    pub stains: [f32; 24] = [0.0; 24]
+    pub broken: [bool; 9] = [false; 9]
+    pub joined: [bool; 9] = [false; 9]
+    pub drilled: [bool; 9] = [false; 9]
+    pub detached: [bool; 9] = [false; 9]
+    pub sealed: [bool; 9] = [false; 9]
+    pub seams: [math.Vec3; 16] = [math.Vec3.ZERO;16]
+    pub stitches: u32 = 0
+    pub clips: bool = false
+    pub width: f32 = 1.0
+    pub progress: u32 = 0
+    pub node: u32 = 0
+    pub meter: f32 = 0.0
+    pub charging: u32 = NONE
+    pub stage_id: u32 = 0
+    pub target: Step = Step { action: OP_LIFT, slot: 4, item: 0 }
+    pub route: Path = Path {}
+    pub path_owner: u32 = NONE
+    pub message: u32 = 0
+    pub ttl: f32 = 0.0
+    pub count: u32 = 0
+    pub cues: [Cue; 12] = [Cue {}; 12]
+    pub extra: u32 = 0
+    pub reservoir: f32 = 0.0
+    pub drip: f32 = 0.0
+    pub debt: f32 = 0.0
+    pub started: bool = false
+    pub paused: bool = false
+    pub clock: f32 = 0.0
+    pub removed: u32 = 0
+    pub location: math.Vec3 = math.Vec3.ZERO
+    pub preview: u32 = 0
+    pub free: u32 = ITEM_HEART
+    pub special: u32 = 0
+    pub selection: u32 = NONE
+}
+
+pub fn Round.new(opt: Options) -> Round {
+    let dice = anatomy.Dice { state: opt.seed }
+    let c = chart(opt.id)
+    if opt.body < SPECIES_COUNT { c.species = opt.body }
+    if opt.room < ROOM_COUNT { c.room = opt.room }
+    remix(mut c, opt.mode, mut dice, opt.shift)
+    let width = std.f32.clamp(0.97 + dice.signed()*0.045 + (profile(c.species).scale - 1.0)*0.24, 0.89, 1.075)
+    let m = Monitor.new(c, opt, mut dice)
+    let fluid = anatomy.Fluid.new(opt.seed ^ 67191,opt.gore,opt.quality)
+    let r = Round { opt, chart: c, dice, monitor: m, fluid, width }
+    r.parts.reserve(anatomy.SLOTS)
+    for i in 0..anatomy.SLOTS { r.parts.push(anatomy.Part {}) }
+    for i in 0..9u64 {
+        let row = socket(i.to_u32(), c, width)
+        let dx = r.dice.signed()*0.006
+        let dz = r.dice.signed()*0.006
+        let part = part_of(c.layout[i], row.add(v(dx,0.0,dz)))
+        let variation = r.dice.signed()*0.10 + 1.0
+        part.size = v(width*variation,1.0,variation)
+        let yaw = r.dice.signed()*0.32
+        part.rot = math.Quat.from_rotation_y(yaw)
+        part.rest = part.rot
+        r.parts[i] = part
+    }
+    if !c.covered || opt.demo { r.skin.open() }
+    r.hands[0].tool = OP_LIFT
+    r.hands[1].tool = OP_TRACE
+    if opt.mode == SANDBOX { r.stock(ITEM_HEART) } else { r.prepare(true) }
+    r
+}
+
+pub fn Round.cue(mut r: Round, id: u32, p: math.Vec3, hand: u32 = NONE, gain: f32 = 1.0) {
+    if r.count >= 12 { return }
+    let c = Cue { id, pos: p, hand, gain }
+    if hand < 2 {
+        let t = instrument(r.hands[hand.to_u64()].tool)
+        c.intensity = t.pulse
+        c.ms = t.ms
+    }
+    r.cues[r.count.to_u64()] = c
+    r.count += 1
+}
+
+pub fn Round.tell(mut r: Round, message: u32, duration: f32 = 1.45) {
+    r.message = message
+    r.ttl = duration
+}
+
+pub fn Round.stock(mut r: Round, item: u32) {
+    let donor = part_of(item, BLUE)
+    donor.status = anatomy.DONOR
+    r.parts[DONOR_SLOT] = donor
+    r.free = item
+}
+
+/// Guides only change tools when enabled. A held input must be released before
+/// it can start the next step, including on automatic instrument change.
+pub fn Round.prepare(mut r: Round, first: bool) {
+    if r.progress >= r.chart.count { return }
+    let s = unpack(r.chart.steps[r.progress.to_u64()])
+    r.target = s
+    let j = s.slot.to_u64()
+    let pos = r.parts[j].home
+    r.location = pos
+    r.route = path_for(s, pos, r.opt, r.skin.spread < 0.5)
+    r.node = 0
+    r.path_owner = NONE
+    r.charging = NONE
+    r.meter = 0.0
+    r.stage_id += 1
+    if s.action == OP_SCAN && r.parts[j].status != anatomy.REMOVED { r.parts[j].hidden = true }
+    if s.action == OP_IMPLANT || s.action == OP_GRAFT { r.stock(s.item) }
+    if s.action == OP_SET {
+        r.parts[j].home = r.route.p[0].sub(v(0.0,0.04,0.0))
+        r.parts[j].pos = r.parts[j].home
+        r.parts[j].rot = math.Quat.from_rotation_y(0.81)
+        r.parts[j].rest = r.parts[j].rot
+    }
+    if s.action == OP_DRAIN || s.action == OP_FLUSH {
+        r.monitor.leak = std.f32.max(0.43, r.monitor.leak)
+        for i in 0..r.route.count.to_u64() {
+            let at = r.route.p[i]
+            r.fluid.mark(v(at.x,0.028,at.z),0.071,anatomy.CAVITY)
+        }
+    }
+    if closing(s.action) {
+        r.skin.closure = 0.85
+        r.skin.changing = true
+        r.clips = s.action == OP_CLOSE
+    }
+    for i in 0..2u64 {
+        let main = (i == 0) == r.opt.left
+        if (main || r.opt.mode == COOP) && (first || r.opt.auto_tool) { r.hands[i].tool = tool_for(s.action) }
+        if r.hands[i].pointer.held { r.hands[i].waiting = true }
+        r.hands[i].latched = false
+        r.hands[i].job = false
+        r.hands[i].time = 0.0
+    }
+}
+
+pub fn Round.finish_step(mut r: Round, hand: u32) {
+    let s = r.target
+    let j = s.slot.to_u64()
+    let a = s.action
+    if a == OP_TRACE {
+        let _ = r.skin.slice(v(0.0,0.0,-0.19), v(0.0,0.0,0.19), 0.015)
+        r.skin.spread = 0.13
+        r.skin.changing = true
+        r.monitor.leak += 0.35
+    } else if a == OP_SPREAD {
+        r.skin.spread = 1.0
+        r.skin.changing = true
+    } else if a == OP_SCAN {
+        r.parts[j].hidden = false
+    } else if a == OP_SAW {
+        r.broken[j] = true
+        r.parts[j].health = 0.46
+        r.parts[j].scar = math.Vec3.X
+        r.monitor.leak += 0.34
+        r.cue(SFX_CRACK, r.location, hand)
+    } else if a == OP_DRILL {
+        r.drilled[j] = true
+    } else if a == OP_SNIP || a == OP_TRIM || a == OP_PLUNGE {
+        r.detached[j] = true
+        r.parts[j].vel.y += 0.45
+        r.monitor.leak += 0.20
+    } else if a == OP_STAPLE || a == OP_LASER {
+        if a == OP_STAPLE { r.joined[j] = true } else { r.sealed[j] = true }
+        r.monitor.leak *= 0.33
+        r.parts[j].health = 1.0
+    } else if a == OP_DRAIN || a == OP_FLUSH {
+        r.monitor.leak = 0.0
+        r.monitor.blood = std.f32.min(100.0, r.monitor.blood + 5.0)
+    } else if a == OP_PULSE {
+        r.monitor.shocked = 0.46
+        r.monitor.oxygen = std.f32.min(100.0, r.monitor.oxygen + 18.0)
+        r.parts[j].vel.y = 0.61
+    } else if closing(a) {
+        r.skin.closure = 1.0
+        r.skin.changing = true
+        r.monitor.leak = 0.0
+    }
+    r.progress += 1
+    r.monitor.bonus = 0.65
+    r.monitor.stress *= 0.68
+    if r.opt.mode == SPEED { r.monitor.timer += 1.0 }
+    r.ttl = 0.0
+    if r.progress >= r.chart.count {
+        r.monitor.discharge(r.chart,r.opt,r.fluid.wet)
+        r.cue(SFX_WIN, r.location)
+    } else {
+        r.cue(SFX_CLEAR, r.location)
+        r.prepare(false)
+    }
+}
+
+pub fn Round.guide(r: Round) -> math.Vec3 {
+    if r.opt.mode == SANDBOX { return r.location }
+    if r.target.action == OP_LIFT && r.node == 0 {
+        let p = r.parts[r.target.slot.to_u64()].pos
+        return v(p.x,p.y+0.055,p.z)
+    }
+    r.route.node(r.node)
+}
+
+pub fn Round.station(mut r: Round, station: u32) {
+    if r.monitor.result != RUNNING || r.paused { return }
+    let was = r.monitor.incident
+    if r.monitor.station(station, r.opt) {
+        r.cue(if station <= 3 { SFX_GAS } else { SFX_TICK }, v(-0.31,0.2,-0.28))
+        if was > 0 && r.monitor.incident == 0 { r.tell(8) }
+        if station == 5 {
+            for i in 0..r.parts.len() {
+                let p = r.parts[i]
+                if p.status == anatomy.LOOSE { r.parts[i].release(anatomy.FITTED,math.Vec3.ZERO) }
+            }
+        }
+    } else { r.tell(if station == 3 && r.monitor.bags == 0 { 9 } else { 10 }) }
+}
+
+pub fn Round.stain(mut r: Round, hand: u32, amount: f32) {
+    let i = hand.to_u64()
+    let t = r.hands[i].tool.to_u64()
+    let wet = amount*r.opt.gore
+    r.hands[i].stain = sat(r.hands[i].stain + wet*0.66)
+    r.stains[t] = sat(r.stains[t] + wet)
+}

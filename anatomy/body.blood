@@ -1,0 +1,202 @@
+/// Small, deliberately fictional soft bodies. Metres and seconds in the local table frame.
+namespace anatomy
+
+pub fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+pub fn sat(a: f32) -> f32 { std.f32.clamp(a, 0.0, 1.0) }
+
+/// Keep cosmetic randomness independent of surgery rules and frame rate.
+@derive(Copy)
+pub struct Dice { pub state: u32 = 1 }
+
+@overflow(wrap)
+pub fn Dice.next(mut d: Dice) -> f32 {
+    d.state = d.state * 1664525 + 1013904223
+    (d.state >> 8).to_f32() * 0.000000059604644775390625
+}
+
+pub fn Dice.signed(mut d: Dice) -> f32 { d.next() * 2.0 - 1.0 }
+
+pub fn flat(a: math.Vec3) -> math.Vec3 { v(a.x, 0.0, a.z) }
+
+pub fn bounded(a: math.Vec3, limit: f32) -> math.Vec3 {
+    if a.length_sq() > limit * limit { a.normalize_or_zero().scale(limit) } else { a }
+}
+
+/// Closest approach on the table, including samples skipped between frames.
+pub fn distance(p: math.Vec3, a: math.Vec3, b: math.Vec3) -> f32 {
+    let d = flat(b.sub(a))
+    let t = sat(flat(p.sub(a)).dot(d) / std.f32.max(0.0000001, d.length_sq()))
+    flat(a.add(d.scale(t)).sub(p)).length()
+}
+
+/// Six surface nodes and the centre form a deformation cage. Each opposing pair
+/// shares volume. Vertices interpolate the cage with precomputed local weights.
+@derive(Copy)
+pub struct Cage {
+    pub delta: [math.Vec3; 6] = [math.Vec3.ZERO; 6]
+    speed: [math.Vec3; 6] = [math.Vec3.ZERO; 6]
+    pub energy: f32 = 0.0
+}
+
+pub fn axis(i: u64) -> math.Vec3 {
+    match i {
+        0 => v(-1.0, 0.0, 0.0)
+        1 => math.Vec3.X
+        2 => v(0.0, -1.0, 0.0)
+        3 => math.Vec3.Y
+        4 => v(0.0, 0.0, -1.0)
+        _ => math.Vec3.Z
+    }
+}
+
+pub fn Cage.deform(c: Cage, p: math.Vec3) -> math.Vec3 {
+    let x: u64 = if p.x < 0.0 { 0 } else { 1 }
+    let y: u64 = if p.y < 0.0 { 2 } else { 3 }
+    let z: u64 = if p.z < 0.0 { 4 } else { 5 }
+    p.add(c.delta[x].scale(std.f32.abs(p.x))).add(c.delta[y].scale(std.f32.abs(p.y))).add(c.delta[z].scale(std.f32.abs(p.z)))
+}
+
+pub fn Cage.poke(mut c: Cage, side: math.Vec3, push: math.Vec3) {
+    for i in 0..6u64 {
+        let weight = sat(axis(i).dot(side))
+        c.speed[i] = bounded(c.speed[i].add(push.scale(weight * weight)), 8.0)
+    }
+    c.energy = 1.0
+}
+
+pub fn Cage.step(mut c: Cage, dt: f32, stiffness: f32) {
+    if c.energy <= 0.0 { return }
+    let pressure: f32 = 0.0
+    for i in 0..6u64 { pressure += c.delta[i].dot(axis(i)) }
+    let peak: f32 = 0.0
+    for i in 0..6u64 {
+        let j = i ^ 1
+        let strain = c.delta[i].scale(1.25).sub(c.delta[j].scale(0.25)).add(axis(i).scale(pressure * 0.35))
+        c.speed[i] = c.speed[i].sub(strain.scale(stiffness * dt)).scale(1.0 / (1.0 + dt * 9.5))
+        c.delta[i] = bounded(c.delta[i].add(c.speed[i].scale(dt)), 0.34)
+        peak = std.f32.max(peak, c.delta[i].length_sq() + 0.002 * c.speed[i].length_sq())
+    }
+    c.energy = if peak < 0.000002 { 0.0 } else { peak }
+    if c.energy == 0.0 { c.delta = [math.Vec3.ZERO; 6]; c.speed = [math.Vec3.ZERO; 6] }
+}
+
+pub const ABSENT: u32 = 0
+pub const ATTACHED: u32 = 1
+pub const LOOSE: u32 = 2
+pub const GRIPPED: u32 = 3
+pub const REMOVED: u32 = 4
+pub const DONOR: u32 = 5
+pub const FITTED: u32 = 6
+pub const SLOTS: u64 = 16
+
+/// A replaceable component. Rigid items use 0 softness and never run the cage.
+@derive(Copy)
+pub struct Part {
+    pub kind: u32 = 0
+    pub status: u32 = 0
+    pub home: math.Vec3 = math.Vec3.ZERO
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub vel: math.Vec3 = math.Vec3.ZERO
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub spin: math.Vec3 = math.Vec3.ZERO
+    pub rest: math.Quat = math.Quat.IDENTITY
+    pub radius: f32 = 0.045
+    pub mass: f32 = 0.14
+    pub softness: f32 = 1.0
+    pub health: f32 = 1.0
+    pub scar: math.Vec3 = math.Vec3.ZERO
+    pub size: math.Vec3 = math.Vec3.ONE
+    pub cage: Cage = Cage {}
+    pub hidden: bool = false
+    pub origin: u32 = ATTACHED
+}
+
+pub fn Part.new(kind: u32, pos: math.Vec3, r: f32, mass: f32, softness: f32) -> Part {
+    Part { kind, pos, home: pos, radius: r, mass, softness, status: ATTACHED }
+}
+
+pub fn Part.live(p: Part) -> bool { p.status != ABSENT && p.status != REMOVED && !p.hidden }
+
+pub fn Part.hit(mut p: Part, at: math.Vec3, amount: f32, direction: math.Vec3) {
+    let n = p.rot.conjugate().mul_vec3(at.sub(p.pos)).normalize_or_zero()
+    if amount > 0.0 {
+        p.health = sat(p.health - amount)
+        p.scar = if n.length_sq() < 0.001 { math.Vec3.Y } else { n }
+    }
+    if p.softness > 0.0 {
+        p.cage.poke(n, p.rot.conjugate().mul_vec3(direction).scale(p.softness))
+    }
+    p.vel = bounded(p.vel.add(direction.scale(0.018 / p.mass)), 2.0)
+}
+
+pub fn Part.grip(mut p: Part) {
+    p.origin = p.status
+    p.status = GRIPPED
+    p.spin = math.Vec3.ZERO
+    if p.softness > 0.0 {
+        p.cage.poke(math.Vec3.X, v(-4.8, 1.0, 0.0))
+        p.cage.poke(v(-1.0, 0.0, 0.0), v(4.8, -1.0, 0.0))
+    }
+}
+
+pub fn Part.release(mut p: Part, state: u32, velocity: math.Vec3) {
+    p.status = state
+    p.vel = if state == LOOSE { bounded(velocity, 3.0) } else { math.Vec3.ZERO }
+    p.spin = v(-p.vel.z * 5.0, p.vel.y, p.vel.x * 5.0)
+    if state == FITTED || state == DONOR { p.pos = p.home; p.rot = p.rest }
+}
+
+pub fn Part.step(mut p: Part, dt: f32, destination: math.Vec3, rotation: math.Quat, gravity: f32) {
+    if !p.live() { return }
+    if p.status == GRIPPED {
+        let k = 110.0 / (p.mass + 0.055)
+        let acc = destination.sub(p.pos).scale(k)
+        p.vel = bounded(p.vel.add(acc.scale(dt)).scale(1.0 / (1.0 + dt * 1.68 * std.f32.sqrt(k))), 4.0)
+        p.rot = p.rot.slerp(rotation.mul(p.rest), sat(dt * 14.0))
+    } else if p.status == LOOSE {
+        p.vel.y -= gravity * dt
+        let level = if std.f32.abs(p.pos.x) < 0.47 && std.f32.abs(p.pos.z) < 0.73 { -0.108 } else { -0.90 }
+        let bottom = level + p.radius * 0.8
+        if p.pos.y < bottom {
+            p.pos.y = bottom
+            if p.vel.y < -0.32 && p.softness > 0.0 { p.cage.poke(v(0.0,-1.0,0.0), v(0.0,-p.vel.y * 1.75,0.0)) }
+            p.vel = v(p.vel.x * 0.89, std.f32.abs(p.vel.y) * 0.31, p.vel.z * 0.89)
+            p.spin = p.spin.scale(0.87)
+        }
+        if p.spin.length_sq() > 0.0001 {
+            p.rot = math.Quat.from_axis_angle(p.spin.normalize_or_zero(), dt * p.spin.length()).mul(p.rot).normalize_or_identity()
+        }
+        if std.f32.abs(p.pos.x) > 2.4 || std.f32.abs(p.pos.z) > 2.4 {
+            p.pos = p.home
+            p.vel = math.Vec3.ZERO
+            p.spin = math.Vec3.ZERO
+        }
+    } else {
+        p.vel = p.vel.add(p.home.sub(p.pos).scale(300.0 * dt)).scale(1.0 / (1.0 + 19.0 * dt))
+        p.rot = p.rot.slerp(p.rest, sat(dt * 7.0))
+    }
+    p.pos = p.pos.add(p.vel.scale(dt))
+    if p.softness > 0.0 { p.cage.step(dt, 310.0 / p.softness) }
+}
+
+/// Only loose bodies have full positional freedom. Anchor points take some impulse.
+pub fn separate(mut parts: [Part]) {
+    for i in 0..parts.len() {
+        if !parts[i].live() || parts[i].status != LOOSE { continue }
+        for j in 0..parts.len() {
+            if i == j || !parts[j].live() || (j < i && parts[j].status == LOOSE) { continue }
+            let d = parts[i].pos.sub(parts[j].pos)
+            let reach = (parts[i].radius + parts[j].radius) * 0.80
+            if d.length_sq() >= reach * reach { continue }
+            let n = if d.length_sq() > 0.000001 { d.normalize_or_zero() } else { math.Vec3.Y }
+            let share = if parts[j].status == LOOSE { parts[j].mass / (parts[i].mass + parts[j].mass) } else { 1.0 }
+            let correction = n.scale((reach - d.length()) * 0.88)
+            let impulse = n.scale(std.f32.max(0.0, parts[j].vel.sub(parts[i].vel).dot(n)) * 1.22)
+            parts[i].pos = parts[i].pos.add(correction.scale(share))
+            parts[i].vel = parts[i].vel.add(impulse.scale(share))
+            parts[j].pos = parts[j].pos.sub(correction.scale(1.0 - share))
+            parts[j].vel = parts[j].vel.sub(impulse.scale(1.0 - share))
+        }
+    }
+}

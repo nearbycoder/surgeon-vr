@@ -1,0 +1,48 @@
+namespace surgery
+
+fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2] {
+    if !g.xr || g.controls[14] > 0.0 {
+        let yaw = bxr.input.heading(f.head)
+        w.rig.yaw -= yaw
+        w.rig.pos = ry(-yaw).mul_vec3(w.rig.pos.sub(flat(f.head.pos)))
+        g.anchor = std.f32.clamp(f.head.pos.y - 0.36,0.59,1.48)
+        g.bench.center.y = g.anchor + g.controls[6]
+        g.xr = true
+    }
+    g.tracking.update(f)
+    let moved = g.locomotion.step(mut w,g.tracking,f)
+    let actors = bxr.interact.actors(g.tracking,f)
+    let hands = [Pointer {};2]
+    let screen = v(0.0,g.anchor+0.376,-1.075)
+    let size = v(0.863,0.438,1.0)
+    pose(mut w,g.theatre.dashboard,screen,math.Quat.IDENTITY,size)
+    for i in 0..2u64 {
+        let a = actors[i]
+        g.panel[i] = v(-1.0,-1.0,0.0)
+        if !a.active || moved.jumped { continue }
+        let d = a.aim.forward()
+        let start = a.aim.pos
+        let pressed = a.select.held || a.grab.held
+        if d.z < -0.02 && start.z > screen.z {
+            let at = start.add(d.scale((screen.z-start.z)/d.z))
+            let u = 0.5+(at.x-screen.x)/size.x
+            let v0 = 0.5-(at.y-screen.y)/size.y
+            if u >= 0.0 && u < 1.0 && v0 >= 0.0 && v0 < 1.0 && g.round.hands[i].cargo == NONE {
+                g.panel[i] = v(u,v0,number(a.select.down || a.grab.down))
+                continue
+            }
+        }
+        let reach = std.f32.clamp(g.controls[8],0.65,1.7)
+        let rot = g.bench.rot.conjugate().mul(a.aim.rot)
+        let tip = f.head.pos.add(start.sub(f.head.pos).scale(reach)).add(d.scale(0.134))
+        let p = g.bench.local(tip)
+        let direct = g.controls[17] > 0.0 || d.y >= -0.035
+        if !direct {
+            let height = g.bench.world(v(0.0,0.051,0.0)).y
+            let distance = (height-start.y)/d.y
+            if distance > 0.0 && distance < 2.8 { p = g.bench.local(start.add(d.scale(distance))) }
+        }
+        hands[i] = Pointer {active:true,held:pressed,grip:a.grab.held,rot,pos:p,direct,strength:std.f32.max(a.select.value,a.grab.value)}
+    }
+    hands
+}

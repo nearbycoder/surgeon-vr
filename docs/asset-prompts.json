@@ -1,0 +1,298 @@
+{
+  "imagegen": {
+    "web/media/heart.webp": "Use case: ads-marketing. Original cinematic key art, a landscape ultra-wide 16:9 dark horror comedy VR surgery game cover, full bleed background only. No text, no logos, no UI, no borders. First-person view in an underground operating theatre. Big striking main subject precisely centered at 72 percent of frame width, mid-height: a highly detailed turquoise-teal surgical gloved hand, coming upward from the lower right of frame, fingers splayed naturally around and underneath a huge wet, vivid cherry-crimson, anatomically inspired FICTIONAL MONSTER HEART organ held up in the air. Anatomical heart shape with bent thick artery tubes sticking out of the top, sinewy little veins, glossy blood on it, bright scarlet blood smears across the glove and a few bright droplets and thin strings dripping down in midair, exaggerated practical latex horror prop. Make the heart enormous, extremely tactile, gorgeous, dimensional, recognizable at a glance. It and the glove fill the right half. Behind it: deep out-of-focus dim surgical room hinted at with a big round cluster of cool bright glowing surgical lights on ceiling behind the heart in upper right, subtle hazy cyan overhead light outlining the specimen, a little blurry red emergency light, a hint of blurred ECG machine and tiled walls, shadows and atmosphere. Dramatic contrast between deep teal-black and bright crimson, wet highlights, breathtaking AAA game promotional render with film grain, underlit, very atmospheric, slightly gritty 35mm lens. Left 44 percent of the entire canvas must remain in dark nearly black shadow, subtle dim teal-black background negative space, empty and quiet as typography will be overlaid later. Keep the subject entirely on the right. One hand only. No patient, no bodies, no exposed humans, no people, no faces, no other tools. No copy or type whatsoever.",
+    "web/media/patients.webp": "Use case: stylized-concept. A precisely aligned contact sheet of SIX one-of-a-kind portrait photographs of creatures in a satirical sci-fi hospital. Landscape EXACT aspect ratio 3:2, divided evenly into THREE equal width columns and TWO equal height rows of perfectly square headshots, filling every cell edge to edge. No gaps, no border, no numbers or lettering anywhere. Each square is a separate character's patient intake mugshot showing large head and little bit of shoulders in pale teal hospital gown, centered, facing camera like an ID card. Dim teal hospital tiled wall background. Dramatic cyan light on one side of face and crimson rim light on the other. Gorgeous incredibly detailed AAA horror comedy practical creature prosthetics, dark and funny. No humans. TOP LEFT: a very tired balding middle-aged almost-human pink-skinned mutant with a handlebar mustache, gigantic bags under his eyes and two comically tiny forehead horns. TOP CENTER: comically furious rotund reanimated green zombie with one lazy eyeball, stapled seams and a few remaining black hairs. TOP RIGHT: a blue-gray space alien with a big bulbous forehead, three huge glossy black eyes, and a tiny mouth. BOTTOM LEFT: a chunky sarcastic white enamel vintage humanoid robot with an ocular red lens, scratches and coiling wires. BOTTOM CENTER: huge grumpy orange monster with wrinkly rubber skin, long wonky tusks, and ram horns. BOTTOM RIGHT: pale translucent violet aquatic wraith with big eerie white glowing eyes and a ghostly halo of frilly fins. Make the faces varied, iconic, ridiculous. Same cinematic lighting across the six frames, dark black shadows, deep blue-green color grade, photorealistic latex surface textures with sharp detail and glints. No words or graphics at all."
+  },
+  "sound": {
+    "tools": {
+      "seconds": 32,
+      "caption": {
+        "description": "Professional isolated video game Foley sound effects library. A sequence of sixteen DIFFERENT short, clearly separated one-shot prop sounds, very close and present, no background noise. A new sound every two seconds, leave half a second silence between sounds. No music, no voice, no ambience. Dry, exaggerated satisfying details."
+      },
+      "sections": [
+        {
+          "description": "one quick stainless steel scalpel swish and wet slice through jelly",
+          "start": 0,
+          "end": 1.65
+        },
+        {
+          "description": "surgical scissors opening and making two short crisp metallic snips",
+          "start": 2,
+          "end": 3.65
+        },
+        {
+          "description": "small forceps tweezers click together with a springy metal twang",
+          "start": 4,
+          "end": 5.65
+        },
+        {
+          "description": "heavy retractor ratchet stretching with two gritty clicks",
+          "start": 6,
+          "end": 7.65
+        },
+        {
+          "description": "a high powered bone saw motor buzzes briefly, rattling through a stiff stick",
+          "start": 8,
+          "end": 9.65
+        },
+        {
+          "description": "a high speed electric dental drill spins up and stops",
+          "start": 10,
+          "end": 11.65
+        },
+        {
+          "description": "slurpy strong suction vacuum clears away a mouthful of thick soup",
+          "start": 12,
+          "end": 13.65
+        },
+        {
+          "description": "a heavy spring-loaded metal stapler a punchy ker-chunk",
+          "start": 14,
+          "end": 15.65
+        },
+        {
+          "description": "a needle pulling taut squeaky nylon thread with a light snap",
+          "start": 16,
+          "end": 17.65
+        },
+        {
+          "description": "charging electronic defibrillator ascending whine, chunky electric zap",
+          "start": 18,
+          "end": 19.65
+        },
+        {
+          "description": "a digital ultrasound scanner does two liquid sonar pings",
+          "start": 20,
+          "end": 21.65
+        },
+        {
+          "description": "camera motor lens focus and a shutter click",
+          "start": 22,
+          "end": 23.65
+        },
+        {
+          "description": "robot arm pneumatic piston and a servo whirr",
+          "start": 24,
+          "end": 25.65
+        },
+        {
+          "description": "a sci-fi cutting laser high electric zap and sizzle",
+          "start": 26,
+          "end": 27.65
+        },
+        {
+          "description": "a ridiculous cartoony suction plunger pop then a squeak",
+          "start": 28,
+          "end": 29.65
+        },
+        {
+          "description": "small metal tool falls and rattles on an enamel tray",
+          "start": 30,
+          "end": 31.65
+        }
+      ]
+    },
+    "slime": {
+      "seconds": 20,
+      "caption": {
+        "description": "Wildly exaggerated messy horror-comedy Foley one-shots, close miked dry sound effects recorded in a quiet studio. Ten distinct wet squelches with a new one every 2 seconds and silences between. No speech or music or audible background."
+      },
+      "sections": [
+        {
+          "description": "a sloppy wet squish as a grapefruit is squeezed",
+          "start": 0,
+          "end": 1.6
+        },
+        {
+          "description": "a sharp high pressure wet squirt, splashes against a wall",
+          "start": 2,
+          "end": 3.6
+        },
+        {
+          "description": "rubbery gloppy slime stretches and tears",
+          "start": 4,
+          "end": 5.6
+        },
+        {
+          "description": "a wet slap on a steel table, tiny spatters",
+          "start": 6,
+          "end": 7.6
+        },
+        {
+          "description": "a bubble in thick goo swells and pops",
+          "start": 8,
+          "end": 9.6
+        },
+        {
+          "description": "a bone-dry celery stalk snaps and cracks",
+          "start": 10,
+          "end": 11.6
+        },
+        {
+          "description": "a jet of water spraying everywhere",
+          "start": 12,
+          "end": 13.6
+        },
+        {
+          "description": "heavy irregular drops hitting a puddle",
+          "start": 14,
+          "end": 15.6
+        },
+        {
+          "description": "a ripe watermelon bursts apart with a massive juicy splatter",
+          "start": 16,
+          "end": 17.6
+        },
+        {
+          "description": "an elastic latex glove snaps over a wrist",
+          "start": 18,
+          "end": 19.6
+        }
+      ]
+    },
+    "alarms": {
+      "seconds": 24,
+      "caption": {
+        "description": "High quality video game sound effects. Foley studio recording of twelve distinct and separated hospital sound effects. A new isolated effect every two seconds and silence between. No speech, no background sounds, no music."
+      },
+      "sections": [
+        {
+          "description": "a heart rate monitor, two short clear high electronic beeps spaced one second apart",
+          "start": 0,
+          "end": 1.78
+        },
+        {
+          "description": "one sustained heart monitor flatline beep",
+          "start": 2,
+          "end": 3.7800000000000002
+        },
+        {
+          "description": "a critical medical machine alarm repeating its warning chirp",
+          "start": 4,
+          "end": 5.78
+        },
+        {
+          "description": "close heavy heartbeat lub dub, two beats",
+          "start": 6,
+          "end": 7.78
+        },
+        {
+          "description": "a bank of hospital lights switches off with a big thunk and a buzz winding down",
+          "start": 8,
+          "end": 9.78
+        },
+        {
+          "description": "an oxygen bottle valve opens, hissing",
+          "start": 10,
+          "end": 11.78
+        },
+        {
+          "description": "a wooden hospital door flies open with a loud creak and clang",
+          "start": 12,
+          "end": 13.78
+        },
+        {
+          "description": "an elevator bell dings once",
+          "start": 14,
+          "end": 15.78
+        },
+        {
+          "description": "a vintage cash register opens with a cash drawer spring ding",
+          "start": 16,
+          "end": 17.78
+        },
+        {
+          "description": "an ominous paranormal spectral whoosh down a corridor",
+          "start": 18,
+          "end": 19.78
+        },
+        {
+          "description": "a notification tick from a computer interface",
+          "start": 20,
+          "end": 21.78
+        },
+        {
+          "description": "a loud game show wrong-answer buzzer",
+          "start": 22,
+          "end": 23.78
+        }
+      ]
+    },
+    "heartbeat": {
+      "seconds": 3.1,
+      "caption": {
+        "description": "Isolated sound effect. Deep muffled heartbeat, three distinct strong slow lub dub beats, intimate sound of heart heard through a stethoscope. Dry detailed close-up Foley recording in a quiet studio. No speech, background or music."
+      }
+    },
+    "drill": {
+      "seconds": 1.9,
+      "caption": {
+        "description": "Isolated sound effect. Dental drill motor comes to life, whining high pitch mechanical buzz, spins down quickly. Dry detailed close-up Foley recording in a quiet studio. No speech, background or music."
+      }
+    },
+    "servo": {
+      "seconds": 1.8,
+      "caption": {
+        "description": "Isolated sound effect. Robotic arm servomotor rapidly swivels into place twice then stops. Whirring, pneumatic pistons and light clunk. Dry detailed close-up Foley recording in a quiet studio. No speech, background or music."
+      }
+    },
+    "laser": {
+      "seconds": 1.3,
+      "caption": {
+        "description": "Isolated sound effect. One sharp futuristic medical laser beam zap ending in a brief electrical sizzling crackle. Dry detailed close-up Foley recording in a quiet studio. No speech, background or music."
+      }
+    },
+    "ultrasound": {
+      "seconds": 1.6,
+      "caption": {
+        "description": "Isolated sound effect. Futuristic ultrasound scanner interface makes two short liquid sonar pings with electronic chirps. Dry detailed close-up Foley recording in a quiet studio. No speech, background or music."
+      }
+    },
+    "charge2": {
+      "seconds": 3.5,
+      "caption": {
+        "description": "Loud arcade power-up sound effect: loud rising electronic whine followed by a dramatic, violent electrical crackling zap impact. Cinematic sci fi sound design in the foreground, loud clear punchy transient. No dialogue, music or ambient bed."
+      }
+    },
+    "suction2": {
+      "seconds": 3.5,
+      "caption": {
+        "description": "Loud sustained slurping and gurgling through a big straw, comically exaggerated and very wet, airy sucking noises and bubbling, like somebody greedily finishing a milkshake. Detailed and close. Studio Foley effect, no other background sounds, no music or talking."
+      }
+    },
+    "ward": {
+      "seconds": 24,
+      "caption": {
+        "description": "Seamless loop of cinematic stereo ambience for an eerie empty underground hospital room. Spacious, continuous, low steady HVAC, soft fluorescent buzz, faint irregular metallic rattles, a quietly cycling respirator breathing air, ominous but plausible. Distant trolley in corridor halfway through. Constant volume with matching beginning and ending. Pure ambience, no people, no talking, no music, no beeps."
+      }
+    },
+    "trailer": {
+      "seconds": 36,
+      "caption": {
+        "description": "An original polished instrumental cinematic trailer score for a wildly absurd horror comedy game set in a haunted hospital. A clockwork pizzicato string riff and wobbly detuned fairground organ over tense growling bass strings, sudden percussive stabs, building to a manic fast orchestral gothic chase, low brass, big punchy drums. Black humor, bold, hooky, highly dynamic theatrical production. Instrumental only, no vocals or dialogue. Finish cleanly on one huge brass sting and a short decay."
+      },
+      "sections": [
+        {
+          "start": 0,
+          "end": 6,
+          "description": "Foreboding slow clockwork string ostinato, building curiosity"
+        },
+        {
+          "start": 6,
+          "end": 21,
+          "description": "Bass drop, energetic darkly comic pizzicato, organ, brash stabs, action"
+        },
+        {
+          "start": 21,
+          "end": 31,
+          "description": "Big frantic driving orchestral crescendo"
+        },
+        {
+          "start": 31,
+          "end": 36,
+          "description": "Sudden hush, final bombastic brass sting and let it ring out."
+        }
+      ]
+    }
+  }
+}

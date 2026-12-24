@@ -1,0 +1,153 @@
+/// Local prop batches keep the instruments and displays movable while the large
+/// fixtures can be culled and drawn together.
+namespace surgery
+
+fn architecture(room: u32) -> bxr.geo.Mesh {
+    let m = model(10)
+    let (accent,tile) = room_palette(room)
+    let dark: u32 = if room >= 2 { 0x182735 } else { 0x315457 }
+    m.box(v(0.0,-0.029,0.0),v(5.39,0.052,5.05),if room >= 2 { 0x354352 } else { 0x719491 },TILE)
+    m.box(v(0.0,3.091,0.0),v(5.39,0.082,5.05),0x587073,MATTE)
+    for s in [-1.0f32,1.0] {
+        m.box(v(2.689*s,1.53,0.0),v(0.08,3.06,5.05),tile,TILE)
+        m.box(v(0.0,1.53,2.52*s),v(5.39,3.06,0.08),tile,TILE)
+        for y in [0.146f32,1.18,2.64] {
+            let col = if y == 1.18 { accent } else { dark }
+            m.box(v(2.635*s,y,0.0),v(0.038,0.168,5.03),col,ENAMEL)
+            m.box(v(0.0,y,2.466*s),v(5.32,0.168,0.038),col,ENAMEL)
+        }
+        for i in 0..5u64 {
+            let t = i.to_f32()-2.0
+            m.box(v(t,3.038,0.0),v(0.026,0.036,5.04),dark,METAL)
+            m.box(v(0.0,3.035,t),v(5.38,0.041,0.025),dark,METAL)
+        }
+        for z in [-1.42f32,0.13,1.52] {
+            m.box(v(s*1.59,2.998,z),v(0.54,0.078,1.24),dark,ENAMEL,0.024)
+            for dx in [-0.165f32,-0.055,0.055,0.165] {
+                m.box(v(1.59*s+dx,2.943,z),v(0.062,0.042,1.12),0xbffff8,LIGHT,0.011)
+            }
+        }
+        m.box(v(s*0.413,1.098,2.405),v(0.811,2.163,0.111),dark,ENAMEL,0.021)
+        m.box(v(s*0.415,1.098,2.34),v(0.751,2.115,0.09),accent,ENAMEL,0.021)
+        m.box(v(s*0.408,1.474,2.283),v(0.432,0.518,0.058),NIGHT,ENAMEL,0.024)
+        m.box(v(s*0.408,1.474,2.248),v(0.343,0.416,0.028),0x365e67,METAL,0.014)
+        m.box(v(s*0.438,0.904,2.269),v(0.589,0.074,0.053),SILVER,METAL,0.017)
+        for i in 0..3u64 {
+            let y = 2.78 + 0.093*i.to_f32()
+            let cc = if i==1 { accent } else { dark }
+            m.rod(v(2.52*s,y,-2.47),v(2.52*s,y,2.47),0.037,cc,METAL)
+            m.rod(v(-2.47,y,2.358*s),v(2.47,y,2.358*s),0.037,cc,METAL)
+        }
+    }
+    m.box(v(0.0,1.785,-2.382),v(2.214,1.244,0.16),dark,METAL,0.042)
+    m.box(v(0.0,1.79,-2.289),v(2.123,1.148,0.027),0x10252c,ENAMEL)
+    for i in 0..4u64 {
+        let x = (i.to_f32()-1.5)*0.50
+        m.box(v(x,1.78,-2.268),v(0.482,1.068,0.019),0x19353c,METAL)
+        m.box(v(x,2.219,-2.253),v(0.369,0.024,0.009),0x8ccccf,LED)
+        for k in 0..5u64 {
+            m.box(v(x,1.58+k.to_f32()*0.083,-2.254),v(0.442,0.029,0.021),0x234047,METAL)
+        }
+    }
+    m.box(v(0.0,2.566,-2.34),v(1.809,0.244,0.106),NIGHT,MATTE,0.024)
+    m.cross(v(-0.738,2.566,-2.282),0.136,RED_INK,LED)
+    m.box(v(0.0,2.435,2.354),v(1.007,0.213,0.061),0x114936,LED,0.018)
+    // The table lowers into its column. An X-shaped base leaves chair room.
+    m.box(v(0.0,0.069,-0.49),v(0.58,0.12,1.33),0x333e48,ENAMEL,0.04)
+    m.box(v(0.0,0.36,-0.482),v(0.302,0.63,0.52),0x688487,METAL,0.044)
+    for i in 0..9u64 { m.box(v(0.0,0.33+0.049*i.to_f32(),-0.48),v(0.358,0.03,0.54),NIGHT,MATTE,0.013) }
+    move m.mesh
+}
+
+fn lamp() -> bxr.geo.Mesh {
+    let m = model(12)
+    m.drum(v(0.0,0.058,0.0),0.328,0.114,PEARL,ENAMEL,math.Quat.IDENTITY,32)
+    m.drum(math.Vec3.ZERO,0.305,0.022,NIGHT,METAL,math.Quat.IDENTITY,32)
+    m.hoop(v(0.0,-0.018,0.0),0.322,0.016,SILVER,METAL,math.Quat.IDENTITY,34)
+    for i in 0..8u64 {
+        let p = radial(TAU*i.to_f32()/8.0,0.211,-0.018)
+        m.drum(p,0.076,0.036,0x748d91,METAL)
+        m.drum(p.sub(v(0.0,0.021,0.0)),0.064,0.013,0xcefbff,LIGHT)
+        m.hoop(p.sub(v(0.0,0.031,0.0)),0.052,0.005,PEARL,LED)
+    }
+    m.drum(v(0.0,-0.025,0.0),0.094,0.026,PEARL,ENAMEL)
+    m.drum(v(0.0,-0.115,0.0),0.023,0.152,TEAL,ENAMEL)
+    m.hoop(v(0.0,-0.185,0.0),0.064,0.014,SILVER,METAL)
+    move m.mesh
+}
+
+fn machines(room: u32) -> bxr.geo.Mesh {
+    let m = model(10)
+    let (accent,tile) = room_palette(room)
+    for side in [-1.0f32,1.0] {
+        let x = side*1.747
+        m.box(v(x,0.43,-2.087),v(1.21,0.816,0.626),tile,ENAMEL,0.037)
+        m.box(v(x,0.878,-2.066),v(1.28,0.078,0.695),SILVER,METAL,0.031)
+        for i in 0..3u64 {
+            let col = x + (i.to_f32()-1.0)*0.385
+            for j in 0..4u64 {
+                let y = 0.161+j.to_f32()*0.187
+                m.box(v(col,y,-1.761),v(0.369,0.164,0.041),0x809698,ENAMEL,0.012)
+                m.rod(v(col-0.082,y+0.023,-1.722),v(col+0.082,y+0.023,-1.722),0.015,NIGHT,METAL)
+            }
+            m.box(v(col,1.728,-2.183),v(0.36,0.869,0.404),0x3a5157,METAL,0.026)
+            m.box(v(col,1.74,-1.96),v(0.315,0.762,0.054),0x182933,ENAMEL,0.018)
+            for j in 0..3u64 {
+                let y = 1.43+j.to_f32()*0.229
+                m.box(v(col,y,-1.924),v(0.29,0.021,0.053),SILVER,METAL)
+                for z in 0..3u64 {
+                    let px = col+(z.to_f32()-1.0)*0.073
+                    let cc = if (i+j+z)%3==0 { accent } else { 0x93aca1 }
+                    m.drum(v(px,y+0.071,-1.913),0.027,0.112,cc,ENAMEL,math.Quat.IDENTITY,7)
+                    m.drum(v(px,y+0.134,-1.913),0.02,0.015,PEARL,MATTE,math.Quat.IDENTITY,7)
+                }
+            }
+        }
+        m.box(v(x,1.224,-2.034),v(1.153,0.033,0.061),0xabfff3,LED)
+        for j in 0..5u64 {
+            let z = -1.31 + j.to_f32()*0.609
+            let upper = if room == 3 { 2.41 } else { 1.068 }
+            m.box(v(side*2.34,upper*0.5,z),v(0.492,upper,0.578),0x586f73,METAL,0.025)
+            for k in 0..(if room == 3 { 5u64 } else { 2u64 }) {
+                let y = 0.291 + k.to_f32()*0.461
+                m.box(v(side*2.072,y,z),v(0.066,0.41,0.526),0x8d9f9d,METAL,0.031)
+                m.rod(v(side*2.018,y,z-0.12),v(side*2.018,y,z+0.12),0.017,NIGHT,METAL)
+                m.box(v(side*2.027,y+0.106,z),v(0.029,0.053,0.116),CREAM,MATTE)
+            }
+        }
+        if room == 2 || room >= 4 {
+            let hue: u32 = if room == 5 { 0xa11735 } else { 0x2aa598 }
+            for k in 0..3u64 {
+                let z = -1.15 + k.to_f32()*1.12
+                m.drum(v(side*2.301,1.729,z),0.217,1.19,hue,ENAMEL)
+                for t in [1.146f32,2.231] {
+                    m.drum(v(side*2.30,t,z),0.257,0.102,NIGHT,METAL)
+                    m.hoop(v(side*2.30,t+0.071,z),0.23,0.02,hue,LED)
+                }
+            }
+        }
+    }
+    // Ceiling arms, outlets, oxygen tanks and wheeled carts.
+    m.rod(v(-0.314,3.06,-1.88),v(-0.314,2.67,-1.88),0.068,SILVER,METAL)
+    for s in [-1.0f32,1.0] {
+        m.rod(v(-0.314,2.68,-1.88),v(s*0.748,2.54,-1.375),0.054,PEARL,ENAMEL)
+        m.rod(v(s*0.748,2.54,-1.375),v(s*0.553,2.16,-0.965),0.046,SILVER,METAL)
+        m.ball(v(s*0.748,2.54,-1.375),math.Vec3.splat(0.092),NIGHT,ENAMEL)
+        let x = s*0.884
+        m.box(v(x,0.392,-0.86),v(0.407,0.67,0.43),0x51676e,ENAMEL,0.03)
+        for i in 0..4u64 {
+            let y = i.to_f32()*0.144+0.194
+            m.box(v(x,y,-0.648),v(0.352,0.132,0.044),if i==3 { accent } else { tile },ENAMEL,0.015)
+            m.box(v(x,y,-0.619),v(0.196,0.019,0.021),NIGHT,ENAMEL,0.008)
+        }
+        m.box(v(x,0.762,-0.859),v(0.475,0.062,0.481),SILVER,METAL,0.018)
+        for i in 0..2u64 {
+            let xx = x + (i.to_f32()-0.5)*0.216
+            m.drum(v(xx,0.976,-0.847),0.084,0.37,if i==0 { PEARL } else { TEAL },ENAMEL)
+            m.ball(v(xx,1.15,-0.847),math.Vec3.splat(0.082),SILVER,METAL)
+            m.drum(v(xx,1.245,-0.847),0.022,0.07,NIGHT,ENAMEL)
+            m.hoop(v(xx,1.287,-0.847),0.042,0.009,RED_INK,ENAMEL)
+        }
+    }
+    move m.mesh
+}

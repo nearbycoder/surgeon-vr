@@ -1,0 +1,146 @@
+namespace surgery
+
+fn tick(mut r: Round, p: math.Vec3, held: bool, frames: u32 = 1) {
+    let x = Pointer { active: true, pos: p, held }
+    for _ in 0..frames {
+        r.count = 0
+        let hands = if r.opt.left { [x, Pointer {}] } else { [Pointer {},x] }
+        r.advance(hands,1.0/60.0)
+    }
+}
+
+fn perform(mut r: Round) {
+    let step = r.target
+    let a = step.action
+    let path = r.route
+    let first = r.guide()
+    let id = r.stage_id
+    let hand: u32 = if r.opt.left { 0 } else { 1 }
+    r.choose(hand,tool_for(a))
+    tick(mut r,first,false,2)
+    if carrying(a) {
+        tick(mut r,first,true,5)
+        let end = path.node(1)
+        for i in 1..=15u64 { tick(mut r,first.add(end.sub(first).scale(i.to_f32()/15.0)),true) }
+        tick(mut r,end,false)
+    } else if clicking(a) {
+        for i in 0..path.count {
+            tick(mut r,path.node(i),true,2)
+            tick(mut r,path.node(i),false)
+        }
+    } else if a == OP_DRILL || a == OP_DRAIN {
+        for i in 0..path.count {
+            for _ in 0..96u64 {
+                if r.node > i || r.stage_id != id { break }
+                tick(mut r,path.node(i),true)
+            }
+            tick(mut r,path.node(i),false,26)
+        }
+    } else if a == OP_PULSE {
+        tick(mut r,first,true,54)
+        tick(mut r,first,false)
+    } else {
+        tick(mut r,first,true,3)
+        let p = first
+        for i in 1..path.count {
+            let q = path.node(i)
+            for j in 1..=6u64 {
+                if r.stage_id == id { tick(mut r,p.add(q.sub(p).scale(j.to_f32()/6.0)),true) }
+            }
+            p = q
+        }
+        tick(mut r,p,false)
+    }
+    tick(mut r,r.guide(),false,4)
+}
+
+fn play_chart(opt: Options) {
+    let r = Round.new(opt)
+    for i in 0..r.chart.count {
+        if r.monitor.incident != 0 {
+            if response(r.monitor.incident) == 7 { r.monitor.resolve() }
+            else { r.station(response(r.monitor.incident)) }
+        }
+        let a = r.target.action
+        perform(mut r)
+        if r.progress != i+1 {
+            let _ = std.dbg("case ${opt.id} mode ${opt.mode} step ${i} action ${a} node ${r.node} message ${r.message} event ${r.monitor.incident} result ${r.monitor.result}",0)
+            assert false
+        }
+    }
+    assert r.monitor.result == RECOVERED
+    assert r.monitor.score > 0 && r.monitor.grade >= 1 && r.monitor.cash > 0
+}
+
+test "all authored operations can be completed with hand poses" {
+    for id in 0..CASE_COUNT {
+        play_chart(Options { id, seed: 1 + id*131, left: id % 2 == 0, auto_tool: id % 3 == 0 })
+    }
+}
+
+test "the generator produces playable lab, daily and speed charts" {
+    for mode in [LAB,DAILY,SPEED] {
+        for id in [0u32,1,3,5,9,14,27,35,39] { play_chart(Options { id, mode, seed: id*31 }) }
+    }
+}
+
+test "a bad drop returns the duck, the next grab can finish" {
+    let r = Round.new(Options {})
+    tick(mut r,r.guide(),true,7)
+    assert r.hands[1].cargo == 4
+    tick(mut r,BLUE,false)
+    assert r.progress == 0 && r.parts[4].status == anatomy.ATTACHED
+    perform(mut r)
+    assert r.progress == 1 && r.parts[4].status == anatomy.REMOVED
+}
+
+test "choosing a different instrument releases cargo" {
+    let r = Round.new(Options {})
+    tick(mut r,r.guide(),true,2)
+    r.choose(1,OP_SNIP)
+    assert r.hands[1].cargo == NONE && r.node == 0
+    tick(mut r,r.guide(),false)
+    perform(mut r)
+    assert r.progress == 1
+}
+
+test "a pause freezes emergencies, physics and time" {
+    let r = Round.new(Options { mode: BLACKOUT })
+    tick(mut r,RED,false,220)
+    assert r.monitor.incident == 1
+    r.paused = true
+    let time = r.monitor.event_time
+    tick(mut r,RED,true,50)
+    assert r.monitor.event_time == time && r.progress == 0
+    r.paused = false
+    r.station(4)
+    assert r.monitor.incident == 0 && r.monitor.saves == 1
+}
+
+test "mistakes can lose a patient, sandbox patients always survive" {
+    for mode in [CAREER,SANDBOX] {
+        let r = Round.new(Options { mode })
+        r.monitor.hurt(104.0)
+        tick(mut r,math.Vec3.ZERO,true,3)
+        if mode == CAREER { assert r.monitor.result == EMPTY }
+        else { assert r.monitor.result == RUNNING }
+    }
+}
+
+test "exhausted speed clock ends on its own" {
+    let r = Round.new(Options { mode: SPEED })
+    tick(mut r,RED,false,1800)
+    assert r.monitor.result == TIMEOUT
+}
+
+test "cosmetics do not change the next incident or daily seed" {
+    let a = Round.new(Options { mode: DAILY, gore: 0.0, seed: 194 })
+    let b = Round.new(Options { mode: DAILY, gore: 1.7, seed: 194 })
+    for i in 0..a.chart.count.to_u64() { assert a.chart.steps[i] == b.chart.steps[i] }
+    a.monitor.leak = 1.2
+    b.monitor.leak = 1.2
+    tick(mut a,RED,false,2550)
+    tick(mut b,RED,false,2550)
+    assert a.monitor.last == b.monitor.last && a.monitor.last != 0
+    assert a.fluid.total == 0 && b.fluid.total > 0
+}

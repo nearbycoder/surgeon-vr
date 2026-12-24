@@ -1,0 +1,109 @@
+// Vital Error extension. Painted batches share one program and material. Each vertex
+// carries an RGB8 pigment in U and a finish plus baked accessibility in V.
+export const theatreVertex = `
+#if SHADE == WARD
+out highp vec3 v_place;
+out highp vec3 v_part;
+out mediump vec4 v_paint;
+flat out highp vec2 v_finish;
+#endif`
+
+export const paintVertex = `
+#if SHADE == WARD
+  highp uint pigment = uint(a_uv.x);
+  vec3 base = vec3(uvec3(pigment >> 16, pigment >> 8, pigment) & 255u) / 255.0;
+  v_paint = vec4(base * base, fract(a_uv.y) * 1.01);
+  v_finish = vec2(floor(a_uv.y), i_scale.w);
+  v_place = world;
+  v_part = local;
+#endif`
+
+export const theatreFragment = `
+#if SHADE == WARD
+in highp vec3 v_place;
+in highp vec3 v_part;
+in mediump vec4 v_paint;
+flat in highp vec2 v_finish;
+
+highp float grain(highp vec3 p) {
+  highp vec3 q = fract(p * 0.1031);
+  q += dot(q, q.zyx + 31.32);
+  return fract((q.x + q.y) * q.z);
+}
+
+vec3 theatre(vec3 n, vec3 v) {
+  int f = int(v_finish.x);
+  vec3 base = v_paint.rgb;
+  highp vec3 d = e_lamp.xyz - v_place;
+  highp float sq = dot(d,d);
+  highp vec3 light = d * inversesqrt(sq + 0.001);
+  float spot = 1.0 / (1.0 + 4.5 * dot(d.xz, d.xz) + 0.28 * sq);
+  vec3 l = normalize(e_sun.xyz + light * (0.82 * spot));
+  float nl = dot(n,l), nv = max(0.0, dot(v,n));
+  vec3 reflected = reflect(-v, n);
+  float ao = v_paint.a;
+  // A collar of indirect shadow where walls and floor meet.
+  ao *= 0.58 + 0.42 * smoothstep(0.0,0.32,v_place.y);
+  vec3 skyfill = mix(e_below.rgb,e_above.rgb,0.5 + 0.5*n.y);
+  vec3 bulbs = e_lamp_color.rgb * spot;
+  float shine = 0.055, gloss = 32.0;
+  float wet = 0.0;
+  if(f == 3) return base * (1.7 + 0.55*e_sun_color.g);
+  if(f == 8) return base * (0.34 + e_sun_color.g*3.5);
+  if(f == 1) { shine = 0.27; gloss = 72.0; }
+  if(f == 2 || f == 9) { shine = 0.74; gloss = 154.0; }
+  if(f == 4) {
+    // Surgical twill with broad creases and a fine weave. Filter at a distance.
+    highp vec2 q = v_part.xz + v_part.y * vec2(0.42,0.77);
+    float fold = sin(q.x*46.0 + 2.0*sin(q.y*18.0)) + sin(q.y*68.0 + 3.0*sin(q.x*16.0));
+    float detail = 1.0 - smoothstep(0.00035,0.0014,length(fwidth(q)));
+    base *= 0.95 + 0.066*fold + 0.085*detail*sin(q.x*3100.0)*sin(q.y*2950.0);
+    shine = 0.022;
+  }
+  if(f == 5) { shine = 0.28; gloss = 58.0; }
+  if(f == 6) {
+    // Ceramic wall and floor tiles. The grout and edge bevel are analytic.
+    highp vec2 p = abs(n.y)>0.55 ? v_place.xz : abs(n.z) > 0.55 ? v_place.xy : v_place.zy;
+    p *= abs(n.y)>0.55 ? 2.8 : 4.12;
+    highp vec2 cell = fract(p);
+    vec2 b = min(cell,1.0-cell);
+    float rim = min(b.x,b.y);
+    float var = grain(vec3(floor(p),0.9));
+    base *= (0.90 + var * 0.17) * (0.38 + 0.62*smoothstep(0.001,0.014,rim));
+    base += 0.026 * smoothstep(0.025,0.011,rim);
+    shine = 0.16;
+    gloss = 64.0;
+  }
+  if(f == 7) {
+    shine = 0.38;
+    gloss = 102.0;
+    highp vec3 q = v_part * 77.0;
+    float a = dot(sin(q + 1.9 * sin(q.yzx * 0.64)), cos(q.zxy));
+    base *= 0.96 + 0.10*a;
+    base = mix(base, vec3(0.3,0.003,0.012), 0.25*(1.0-smoothstep(0.02,0.08,abs(a))));
+  }
+  if(f == 9 || f == 5 || f == 10) {
+    highp vec3 q = v_part * (f==5 ? 128.0 : 90.0);
+    float fleck = dot(sin(q + 2.4*sin(q.zxy*2.0)),cos(q.yzx*0.84));
+    fleck += 0.4 * dot(sin(q*3.9),cos(q.yzx*4.0));
+    float stain = clamp(v_finish.y,0.0,1.0);
+    wet = smoothstep(2.25-stain*3.22,2.43-stain*3.22,fleck) * min(stain*12.0,1.0);
+    base = mix(base, vec3(0.30,0.002,0.007) * (0.86 + 0.18*fleck), wet);
+    shine = mix(shine,0.64,wet);
+  }
+  vec3 illum = e_sun_color.rgb*(0.075 + 0.59 * max(nl,0.0)) + skyfill*0.70;
+  illum += bulbs * (0.24 + 0.85 * max(0.0,dot(n,light)));
+  vec3 c = base * ao * illum;
+  float nh = clamp(dot(n,normalize(l+v)),0.0,1.0);
+  float rim = pow(clamp(1.0-nv,0.0,1.0),3.5);
+  float top = smoothstep(0.82,0.98,reflected.y);
+  float strip = (1.0-smoothstep(0.02,0.12,abs(reflected.y-0.31))) * smoothstep(0.65,0.99,abs(reflected.x));
+  vec3 spec = (e_sun_color.rgb+bulbs)*(pow(nh,gloss)*1.15 + 0.18*pow(nh,14.0));
+  spec += sky(reflected.y,0.15) * (0.35 + 0.42*rim);
+  spec += (top*0.6 + strip*0.45) * e_sun_color.rgb;
+  c += (shine + rim*0.09) * spec * ao;
+  c += rim*vec3(0.05,0.115,0.125)*e_sun_color.g;
+  return c;
+}
+#endif`
+

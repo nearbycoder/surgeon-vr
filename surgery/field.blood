@@ -1,0 +1,192 @@
+/// The operating field fits in front of a seated player. Every movable part,
+/// tool and collision target uses the same table transform.
+namespace surgery
+
+@derive(Copy)
+struct Bench {
+    center: math.Vec3 = math.Vec3 { x: 0.0, y: 0.92, z: -0.54 }
+    rot: math.Quat = math.Quat.IDENTITY
+    zoom: f32 = 1.0
+}
+
+fn Bench.world(b: Bench, local: math.Vec3) -> math.Vec3 {
+    b.center.add(b.rot.mul_vec3(local.scale(b.zoom)))
+}
+
+fn Bench.local(b: Bench, world: math.Vec3) -> math.Vec3 {
+    b.rot.conjugate().mul_vec3(world.sub(b.center)).scale(1.0/b.zoom)
+}
+
+fn Bench.place(b: Bench, mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: math.Quat = math.Quat.IDENTITY, size: math.Vec3 = math.Vec3.ONE) {
+    pose(mut w,e,b.world(pos),b.rot.mul(rot),size.scale(b.zoom))
+}
+
+@derive(Copy)
+struct Palette {
+    paint: bxr.MaterialId
+    pen: bxr.ui.Pen
+    ink: bxr.MaterialId
+    shine: bxr.MaterialId
+    blood: bxr.MaterialId
+    splash: bxr.MaterialId
+    shade: bxr.MaterialId
+    shadow: bxr.MaterialId
+    strand: bxr.MaterialId
+    quartz: bxr.MaterialId
+    screen: bxr.MaterialId
+    console: bxr.MaterialId
+    dot: bxr.MeshId
+    bead: bxr.MeshId
+    rod: bxr.MeshId
+    ring: bxr.MeshId
+    plane: bxr.MeshId
+    base: bxr.MeshId
+    cube: bxr.MeshId
+    screw: bxr.MeshId
+    stitch: bxr.MeshId
+}
+
+fn Palette.new(mut w: bxr.World) -> Palette {
+    let blend = bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE
+    let one = math.Vec3.ONE
+    let zero = math.Vec3.ZERO
+    let screen_param = math.Vec4.new(1.0,0.0,0.0,0.0)
+    let bracket = model()
+    bracket.rod(v(-0.012,0.005,0.0),v(0.012,0.005,0.0),0.0024,PEARL,METAL)
+    for s in [-0.012f32,0.012] {
+        bracket.rod(v(s,-0.008,0.0),v(s,0.005,0.0),0.002,PEARL,METAL)
+    }
+    let bolt = model()
+    bolt.drum(zero,0.008,0.009,SILVER,METAL,math.Quat.IDENTITY,8)
+    bolt.box(v(0.0,0.0045,0.0),v(0.012,0.001,0.002),BLACK)
+    bolt.box(v(0.0,0.0047,0.0),v(0.002,0.001,0.012),BLACK)
+    Palette {
+        paint: w.material(bxr.Material { shade: bxr.abi.SHADE_WARD })
+        pen: bxr.ui.Pen.new(mut w)
+        ink: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: one.scale(4.0) })
+        shine: w.material(bxr.Material { color: one, roughness: 0.28, metallic: 0.22 })
+        blood: w.material(bxr.Material { shade: bxr.abi.SHADE_BLOOD })
+        splash: w.material(bxr.Material { shade: bxr.abi.SHADE_SPLASH, flags: blend | bxr.abi.MATF_TWO_SIDED })
+        shade: w.material(bxr.Material { shade: bxr.abi.SHADE_CONTACT, flags: blend, color: zero, opacity: 0.88 })
+        shadow: w.material(bxr.Material { shade: bxr.abi.SHADE_CONTACT, flags: blend | bxr.abi.MATF_ADDITIVE, opacity: 0.49 })
+        strand: w.material(bxr.Material { color: v(0.023,0.05,0.066), roughness: 0.48 })
+        quartz: w.material(bxr.Material { shade: bxr.abi.SHADE_LIT, color: v(0.16,0.74,0.77), flags: blend, opacity: 0.29, roughness: 0.19 })
+        screen: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 9, params: screen_param })
+        console: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 10, params: screen_param })
+        dot: w.mesh(bxr.geo.icosphere(1.0,1))
+        bead: w.mesh(bxr.geo.icosphere(1.0,0))
+        rod: w.mesh(bxr.geo.cylinder(1.0,1.0,8))
+        ring: w.mesh(bxr.geo.torus(1.0,0.055,32,5))
+        plane: w.mesh(bxr.geo.quad(1.0,1.0))
+        base: w.mesh(bxr.geo.plane(1.0,1.0))
+        cube: w.mesh(bxr.geo.cuboid(one))
+        screw: mesh_of(mut w,move bolt)
+        stitch: mesh_of(mut w,move bracket)
+    }
+}
+
+fn color(mut w: bxr.World, e: bxr.Entity, hex: u32, alpha: f32 = 1.0) {
+    let value = rgb(hex)
+    w.set_color(e,bxr.rgba(value.x,value.y,value.z,alpha))
+}
+
+fn words(mut w: bxr.World, pal: Palette, msg: str, pos: math.Vec3, height: f32, hex: u32, q: math.Quat = math.Quat.IDENTITY) -> bxr.ui.Text {
+    bxr.ui.Text.written(mut w,pal.pen,msg,bxr.input.Pose {pos,rot:q},bxr.ui.TextStyle {size:height,color:hex,align:.Center,anchor:.Middle})
+}
+
+fn pool(mut w: bxr.World, m: bxr.MeshId, mat: bxr.MaterialId, count: u64) -> Vec<bxr.Entity> {
+    let a: Vec<bxr.Entity> = []
+    a.reserve(count)
+    for _ in 0..count {
+        let e = w.spawn(m,mat,math.Vec3.ZERO)
+        w.set_shown(e,false)
+        a.push(e)
+    }
+    a
+}
+
+fn visible(mut w: bxr.World, e: bxr.Entity, on: bool) {
+    if w.shown(e) != on { w.set_shown(e,on) }
+}
+
+fn stream_body(mut w: bxr.World,id: bxr.MeshId, src: bxr.geo.Mesh, cage: anatomy.Cage) {
+    w.write_stream(id) { mut vertices, mut indices =>
+        for k in 0..src.vertex_count() {
+            let at = k*8
+            let p = src.position(k)
+            let q = cage.deform(p)
+            let n = src.normal(k)
+            let ax = if p.x >= 0.0 { math.Vec3.X.add(cage.delta[1]) } else { math.Vec3.X.sub(cage.delta[0]) }
+            let ay = if p.y >= 0.0 { math.Vec3.Y.add(cage.delta[3]) } else { math.Vec3.Y.sub(cage.delta[2]) }
+            let az = if p.z >= 0.0 { math.Vec3.Z.add(cage.delta[5]) } else { math.Vec3.Z.sub(cage.delta[4]) }
+            let normal = ay.cross(az).scale(n.x).add(az.cross(ax).scale(n.y)).add(ax.cross(ay).scale(n.z)).normalize_or_zero()
+            vertices[at] = q.x
+            vertices[at+1] = q.y
+            vertices[at+2] = q.z
+            vertices[at+3] = normal.x
+            vertices[at+4] = normal.y
+            vertices[at+5] = normal.z
+            vertices[at+6] = src.verts[at+6]
+            vertices[at+7] = src.verts[at+7]
+        }
+        for i in 0..src.indices.len() { indices[i] = src.indices[i] }
+        (src.vertex_count(),src.indices.len())
+    }
+}
+
+fn stream_cut(mut w: bxr.World, mesh: bxr.MeshId, t: anatomy.Tissue, coat: u32, machine: bool) {
+    w.write_stream(mesh) { mut vertices, mut indices =>
+        let count: u64 = 0
+        let corners: u64 = 0
+        for side in 0..2u64 {
+            let right = side == 1
+            let sign: f32 = if right { 1.0 } else { -1.0 }
+            for i in 0..anatomy.ROWS {
+                for j in 0..10u64 {
+                    let u: f32 = if j < 3 { 0.0 } else { (j-3).to_f32()/6.0 }
+                    let p = t.surface(right,i,u)
+                    let n = v(p.x*2.25,1.0,p.z*0.7).normalize_or_zero()
+                    let pigment = coat
+                    let finish = if machine { METAL } else { SKIN }
+                    let ao: f32 = 0.936
+                    if j < 3 {
+                        p.y -= if j == 0 { 0.113 } else if j == 1 { 0.027 } else { 0.0045 }
+                        p.x += if j == 1 { 0.002*sign } else { 0.0 }
+                        n = v(-sign,0.085,0.0)
+                        pigment = if machine { NIGHT } else if j == 0 { WINE } else if j == 1 { RED_INK } else { 0xe2a161 }
+                        ao = if j == 0 { 0.41 } else { 0.75 }
+                    } else if j == 3 && t.cut[i] > 0.0 {
+                        pigment = if machine { AMBER } else { 0x980820 }
+                        n = v(-sign*0.54,0.83,p.z).normalize_or_zero()
+                    } else if j == 4 {
+                        ao = 0.85 + 0.12*sine(i.to_f32()*2.76)
+                    }
+                    let at = count * 8
+                    vertices[at] = p.x
+                    vertices[at+1] = p.y
+                    vertices[at+2] = p.z
+                    vertices[at+3] = n.x
+                    vertices[at+4] = n.y
+                    vertices[at+5] = n.z
+                    vertices[at+6] = pigment.to_f32()
+                    vertices[at+7] = finish.to_f32()+ao
+                    if i > 0 && j > 0 {
+                        let d = count.to_u32()
+                        let a = d-11
+                        let b = if right { d-1 } else { d-10 }
+                        let c = if right { d-10 } else { d-1 }
+                        indices[corners] = a
+                        indices[corners+1] = b
+                        indices[corners+2] = d
+                        indices[corners+3] = a
+                        indices[corners+4] = d
+                        indices[corners+5] = c
+                        corners += 6
+                    }
+                    count += 1
+                }
+            }
+        }
+        (count,corners)
+    }
+}

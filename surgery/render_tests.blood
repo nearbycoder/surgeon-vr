@@ -1,0 +1,23 @@
+namespace surgery
+
+test "each stock component has renderable geometry and a finite contact volume" {
+    for i in 0..PART_COUNT {
+        let k = kind(i)
+        let mesh = if organic(k.form) { organ(k.form,1) } else { prop(i) }
+        assert mesh.vertex_count() > 0 && mesh.triangle_count() > 0
+        assert mesh.radius() > 0.35 && mesh.radius() < 2.2
+        for j in 0..mesh.indices.len() { assert mesh.indices[j].to_u64() < mesh.vertex_count() }
+    }
+}
+
+test "operating theatre builds with streaming skin and organs" {
+    let w = bxr.World.new()
+    let r = Round.new(Options {})
+    let bench = Bench {}
+    let pal = Palette.new(mut w)
+    let scene = Theatre.new(mut w,pal,r)
+    let bodies = Specimens.new(mut w,pal,r)
+    scene.animate(mut w,bench,r,false)
+    bodies.animate(mut w,r,bench)
+    assert w.count() > 24 && w.material_count() < 128
+}

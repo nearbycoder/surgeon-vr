@@ -1,0 +1,138 @@
+/// Mesh construction shared by the patients, machines and hand instruments.
+/// A painted model can contain many pigments and finishes in one draw.
+namespace surgery
+
+const MATTE: u32 = 0
+const ENAMEL: u32 = 1
+const METAL: u32 = 2
+const LED: u32 = 3
+const CLOTH: u32 = 4
+const LATEX: u32 = 5
+const TILE: u32 = 6
+const SKIN: u32 = 7
+const LIGHT: u32 = 8
+const TOOL: u32 = 9
+const GRIP: u32 = 10
+
+const SILVER: u32 = 0xabbac1
+const PEARL: u32 = 0xd9e5dd
+const NIGHT: u32 = 0x102128
+const BLACK: u32 = 0x0a1317
+const RED_INK: u32 = 0xe72b39
+const MINT: u32 = 0x37f3bd
+const TEAL: u32 = 0x166267
+const AMBER: u32 = 0xf8a136
+const BONE: u32 = 0xe7d4ac
+const MEAT: u32 = 0x992332
+const WINE: u32 = 0x520918
+const BLOOD: u32 = 0x9b0012
+const CREAM: u32 = 0xeee5d5
+const HALF_PI: f32 = 1.5707963
+const PI: f32 = 3.14159265
+const TAU: f32 = 6.2831853
+
+fn rx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+fn ry(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+fn rz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+fn cosine(a: f32) -> f32 { std.f32.cos(a) }
+fn sine(a: f32) -> f32 { std.f32.sin(a) }
+fn along(a: math.Vec3, b: math.Vec3) -> math.Quat { math.Quat.from_rotation_arc(math.Vec3.Y,b.sub(a)) }
+fn radial(a: f32, r: f32, y: f32 = 0.0) -> math.Vec3 { v(r*cosine(a),y,r*sine(a)) }
+fn rgb(c: u32) -> math.Vec3 {
+    let x = ((c>>16)&255).to_f32()/255.0
+    let y = ((c>>8)&255).to_f32()/255.0
+    let z = (c&255).to_f32()/255.0
+    v(x*x,y*y,z*z)
+}
+
+struct Model {
+    mesh: bxr.geo.Mesh
+    detail: u64 = 12
+    organic: bool = false
+}
+
+fn model(detail: u64 = 12) -> Model { Model { mesh: bxr.geo.Mesh.new(), detail } }
+
+fn Model.append(mut m: Model, shape: bxr.geo.Mesh, pos: math.Vec3, scale: math.Vec3, rot: math.Quat, color: u32, finish: u32, ao: f32 = 1.0) {
+    let start = m.mesh.vertex_count()
+    m.mesh.append(shape,math.Transform.from_scale_rotation_translation(scale,rot,pos))
+    let pigment = color.to_f32()
+    for k in start..m.mesh.vertex_count() {
+        let n = m.mesh.normal(k)
+        let shade = if m.organic { sat(0.79 + n.z*0.18) } else { sat(0.9 + n.y*0.09) }
+        m.mesh.verts[k*8+6] = pigment
+        m.mesh.verts[k*8+7] = finish.to_f32() + shade * ao
+    }
+}
+
+fn Model.ball(mut m: Model, pos: math.Vec3, radius: math.Vec3, color: u32, finish: u32 = 0, q: math.Quat = math.Quat.IDENTITY, segments: u64 = 0) {
+    let n = if segments == 0 { m.detail } else { segments }
+    m.append(bxr.geo.sphere(1.0,n,std.num.max(4,n*2/3)),pos,radius,q,color,finish)
+}
+
+fn Model.box(mut m: Model, pos: math.Vec3, size: math.Vec3, color: u32, finish: u32 = 0, round: f32 = 0.0, q: math.Quat = math.Quat.IDENTITY) {
+    let shape = if round <= 0.0 { bxr.geo.cuboid(size) } else { bxr.geo.rounded_box(size,std.f32.min(round,0.499*std.f32.min(size.x,std.f32.min(size.y,size.z)))) }
+    m.append(shape,pos,math.Vec3.ONE,q,color,finish)
+}
+
+fn Model.drum(mut m: Model, pos: math.Vec3, r: f32, height: f32, color: u32, finish: u32 = 0, q: math.Quat = math.Quat.IDENTITY, n: u64 = 0) {
+    m.append(bxr.geo.cylinder(r,height,if n > 0 { n } else { m.detail }),pos,math.Vec3.ONE,q,color,finish)
+}
+
+fn Model.taper(mut m: Model, start: math.Vec3, end: math.Vec3, radius: f32, tip: f32, color: u32, finish: u32 = 0, n: u64 = 10) {
+    let length = end.sub(start).length()
+    if length < 0.00001 { return }
+    let profile = [math.Vec2.new(0.0,0.0),math.Vec2.new(radius,0.0),math.Vec2.new(tip,length),math.Vec2.new(0.0,length)]
+    m.append(bxr.geo.lathe(profile,n),start,math.Vec3.ONE,along(start,end),color,finish)
+}
+
+fn Model.rod(mut m: Model, a: math.Vec3, b: math.Vec3, radius: f32, color: u32, finish: u32 = 0, n: u64 = 10) {
+    let length = b.sub(a).length()
+    if length < 0.00001 { return }
+    m.drum(a.add(b).scale(0.5),radius,length,color,finish,along(a,b),n)
+}
+
+fn Model.hoop(mut m: Model, pos: math.Vec3, r: f32, tube: f32, color: u32, finish: u32 = 0, q: math.Quat = math.Quat.IDENTITY, n: u64 = 18) {
+    m.append(bxr.geo.torus(r,tube,n,6),pos,math.Vec3.ONE,q,color,finish)
+}
+
+fn Model.pipe(mut m: Model, path: [math.Vec3], r: f32, color: u32, finish: u32 = 0, n: u64 = 7) {
+    m.append(bxr.geo.tube(path,r,n),math.Vec3.ZERO,math.Vec3.ONE,math.Quat.IDENTITY,color,finish)
+}
+
+fn Model.arc(mut m: Model, a: math.Vec3, b: math.Vec3, c: math.Vec3, r: f32, color: u32, finish: u32 = 0, steps: u64 = 10) {
+    let path: Vec<math.Vec3> = []
+    for i in 0..=steps {
+        let f = i.to_f32()/steps.to_f32()
+        path.push(a.scale((1.0-f)*(1.0-f)).add(b.scale(2.0*f*(1.0-f))).add(c.scale(f*f)))
+    }
+    m.pipe(path,r,color,finish)
+}
+
+fn Model.cross(mut m: Model, p: math.Vec3, width: f32, color: u32, finish: u32) {
+    m.box(p,v(width,width*0.30,0.004),color,finish)
+    m.box(p,v(width*0.30,width,0.0041),color,finish)
+}
+
+fn mesh_of(mut w: bxr.World, move m: Model) -> bxr.MeshId {
+    w.mesh(move m.mesh)
+}
+
+fn pose(mut w: bxr.World, e: bxr.Entity, p: math.Vec3, q: math.Quat, s: math.Vec3 = math.Vec3.ONE) {
+    w.set_pos(e,p)
+    w.set_rot(e,q)
+    w.set_scale(e,s)
+}
+
+fn spawn(mut w: bxr.World, mesh: bxr.MeshId, mat: bxr.MaterialId, p: math.Vec3, q: math.Quat = math.Quat.IDENTITY, s: math.Vec3 = math.Vec3.ONE) -> bxr.Entity {
+    let e = w.spawn(mesh,mat,p)
+    w.set_scale(e,s)
+    w.set_rot(e,q)
+    e
+}
+
+fn line(mut w: bxr.World, e: bxr.Entity, a: math.Vec3, b: math.Vec3, r: f32) {
+    let d = a.sub(b).length()
+    w.set_shown(e,d > 0.00001)
+    if d > 0.00001 { pose(mut w,e,a.add(b).scale(0.5),along(a,b),v(r,d,r)) }
+}

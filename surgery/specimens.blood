@@ -1,0 +1,165 @@
+namespace surgery
+
+struct Specimens {
+    base: Vec<bxr.geo.Mesh> = []
+    originals: Vec<bxr.MeshId> = []
+    coating: Vec<bxr.MaterialId> = []
+    streams: Vec<bxr.MeshId> = []
+    body: Vec<bxr.Entity> = []
+    shadows: Vec<bxr.Entity> = []
+    bolts: Vec<bxr.Entity> = []
+    clasps: Vec<bxr.Entity> = []
+    repair: Vec<bxr.Entity> = []
+    lines: Vec<bxr.Entity> = []
+    dots: Vec<bxr.Entity> = []
+    membrane: bxr.Entity
+    split: bxr.MeshId
+    revision: u32 = 0
+    coat: u32
+    robot: bool
+}
+
+fn Specimens.new(mut w: bxr.World, pal: Palette, r: Round) -> Specimens {
+    let split = w.stream_mesh(500,2592,0.37)
+    let robot = r.chart.species == BODY_ROBOT
+    let coat = profile(r.chart.species).skin
+    let membrane = w.spawn(split,pal.paint,math.Vec3.ZERO)
+    let s = Specimens { split, membrane, coat, robot }
+    let maxv: u64 = 0
+    let maxi: u64 = 0
+    for id in 0..PART_COUNT {
+        let k = kind(id)
+        let soft = organic(k.form)
+        let required = r.opt.mode == SANDBOX || r.opt.demo
+        for j in 0..9u64 { if r.chart.layout[j] == id { required = true } }
+        for j in 0..r.chart.count.to_u64() { if unpack(r.chart.steps[j]).item == id { required = true } }
+        if !required {
+            s.base.push(bxr.geo.Mesh.new())
+            s.originals.push(pal.dot)
+            s.coating.push(pal.paint)
+            continue
+        }
+        let geom = if soft { organ(k.form,r.opt.quality) } else { prop(id) }
+        let mat = pal.paint
+        if soft {
+            let base = rgb(k.color)
+            let accent = if k.form == FORM_HEART { v(0.74,0.062,0.068) } else if k.form == FORM_GROWTH { v(0.88,0.28,0.12) } else { base.scale(1.32) }
+            mat = w.material(bxr.Material {
+                shade: bxr.abi.SHADE_FLESH
+                flags: bxr.abi.MATF_TWO_SIDED
+                color: base
+                emissive: accent
+                params: math.Vec4.new(flesh_kind(k.form).to_f32(),0.55,if id == ITEM_NOVA { 0.54 } else { 0.012 },0.0)
+            })
+        }
+        if k.softness > 0.0 {
+            maxv = std.num.max(maxv,geom.vertex_count())
+            maxi = std.num.max(maxi,geom.indices.len())
+            s.base.push(geom.clone())
+        } else { s.base.push(bxr.geo.Mesh.new()) }
+        s.originals.push(w.mesh(move geom))
+        s.coating.push(mat)
+    }
+    for _ in 0..anatomy.SLOTS { s.streams.push(w.stream_mesh(std.num.max(1,maxv),std.num.max(3,maxi),2.2)) }
+    s.body = pool(mut w,pal.dot,pal.shine,anatomy.SLOTS)
+    s.shadows = pool(mut w,pal.base,pal.shade,anatomy.SLOTS)
+    s.bolts = pool(mut w,pal.screw,pal.paint,18)
+    s.clasps = pool(mut w,pal.stitch,pal.paint,27)
+    s.repair = pool(mut w,pal.ring,pal.shine,9)
+    s.lines = pool(mut w,pal.rod,pal.strand,16)
+    s.dots = pool(mut w,pal.stitch,pal.paint,16)
+    s
+}
+
+fn body_orientation(part: anatomy.Part, slot: u64) -> math.Quat {
+    let form = kind(part.kind).form
+    let tilt: f32 = if form == FORM_DUCK || form == FORM_TOASTER || form == FORM_MUG { -0.44 } else if form == FORM_BONE { -0.87 } else { -1.19 }
+    let turn: f32 = if form == FORM_DUCK { 0.26 } else if form == FORM_LUNG && slot%3 == 2 { PI } else { 0.0 }
+    part.rot.mul(rx(tilt)).mul(ry(turn))
+}
+
+fn Specimens.animate(mut s: Specimens, mut w: bxr.World, r: Round, b: Bench) {
+    if s.revision != r.skin.revision {
+        stream_cut(mut w,s.split,r.skin,s.coat,s.robot)
+        s.revision = r.skin.revision
+    }
+    b.place(mut w,s.membrane,math.Vec3.ZERO)
+    let phase = if r.opt.demo { r.clock%0.83/0.83 } else { r.monitor.phase }
+    let beat = 0.102*std.f32.exp(-std.f32.abs(phase-0.17)*22.0) + 0.038*std.f32.exp(-std.f32.abs(phase-0.32)*29.0)
+    let breath = 1.0 + 0.042*sine(r.clock*1.7)
+    let open = r.skin.spread*(1.0-r.skin.closure)
+    for i in 0..anatomy.SLOTS {
+        let p = r.parts[i]
+        let e = s.body[i]
+        let mobile = p.status == anatomy.GRIPPED || p.status == anatomy.LOOSE || i >= 9
+        let show = p.live() && (mobile || open > 0.025)
+        visible(mut w,e,show)
+        let shadow = s.shadows[i]
+        visible(mut w,shadow,show)
+        let pos = p.pos
+        if !mobile { pos.y -= 0.068*(1.0-open) }
+        if show {
+            let id = p.kind.to_u64()
+            let mesh = s.originals[id]
+            if p.cage.energy > 0.0 && p.softness > 0.0 && s.base[id].vertex_count() > 0 {
+                mesh = s.streams[i]
+                stream_body(mut w,mesh,s.base[id],p.cage)
+            }
+            if w.mesh_of(e).raw != mesh.raw || w.material_of(e).raw != s.coating[id].raw {
+                w.set_look(e,mesh,s.coating[id])
+            }
+            let form = kind(p.kind).form
+            let pulse = if form == FORM_HEART { 1.0+beat } else if form == FORM_LUNG { breath } else if form == FORM_GROWTH || form == FORM_SLUG { 1.0+0.048*sine(r.clock*6.1) } else { 1.0 }
+            let scale = p.radius * pulse * (if form == FORM_EYE { 1.25 } else { 1.10 })
+            let q = body_orientation(p,i)
+            b.place(mut w,e,pos,q,p.size.scale(scale))
+            let tint: u32 = 0xffff_ffff
+            if organic(form) && p.health < 0.99 && p.scar.length_sq() > 0.1 {
+                let cut = q.conjugate().mul_vec3(p.scar).normalize_or_zero()
+                let limit = if p.health < 0.24 { 0.0 } else { (p.health-0.24)*0.85 }
+                tint = bxr.rgba(cut.x*0.5+0.5,cut.y*0.5+0.5,cut.z*0.5+0.5,limit*0.5+0.5)
+            }
+            w.set_color(e,tint)
+            let (_,y) = anatomy.receiver(pos.x,pos.z)
+            b.place(mut w,shadow,v(pos.x,y+0.001,pos.z),math.Quat.IDENTITY,v(scale*3.24,1.0,scale*3.0))
+        }
+        if i >= 9 { continue }
+        for j in 0..2u64 {
+            let screw = s.bolts[i*2+j]
+            visible(mut w,screw,show && r.drilled[i])
+            let sign: f32 = if j == 0 { -1.0 } else { 1.0 }
+            if w.shown(screw) { b.place(mut w,screw,pos.add(v(sign*0.022,0.033,sign*0.014))) }
+        }
+        for j in 0..3u64 {
+            let clip = s.clasps[i*3+j]
+            visible(mut w,clip,show && r.joined[i])
+            if w.shown(clip) { b.place(mut w,clip,pos.add(v(0.0,0.041,(j.to_f32()-1.0)*0.016))) }
+        }
+        let ring = s.repair[i]
+        visible(mut w,ring,show && r.sealed[i])
+        if w.shown(ring) {
+            color(mut w,ring,0x700613)
+            b.place(mut w,ring,pos.add(v(0.0,0.027,0.0)),math.Quat.IDENTITY,v(0.038,0.029,0.032))
+        }
+    }
+    for i in 0..16u64 {
+        let on = i < r.stitches.to_u64()
+        let clip = s.dots[i]
+        let thread = s.lines[i]
+        visible(mut w,clip,on)
+        visible(mut w,thread,on && !r.clips && i > 0)
+        if on {
+            let at = r.seams[i]
+            let p = v(at.x,0.05-0.29*at.z*at.z,at.z)
+            if r.clips {
+                b.place(mut w,clip,p,math.Quat.IDENTITY,v(2.26,1.05,1.24))
+            } else {
+                b.place(mut w,clip,p,ry(0.64),v(0.36,0.44,0.64))
+                if i > 0 {
+                    let q = r.seams[i-1]
+                    line(mut w,thread,b.world(v(q.x,0.057-0.29*q.z*q.z,q.z)),b.world(p.add(v(0.0,0.007,0.0))),0.00165*b.zoom)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+.local/
+.blood/
+.build/
+node_modules/
+dist/
+.vercel/
+.env*
+!.env.example
+.DS_Store
+coverage/
+test-results/
+*.log

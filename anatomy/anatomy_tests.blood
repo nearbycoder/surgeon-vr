@@ -1,0 +1,63 @@
+namespace anatomy
+
+test "tissue separates along the drag and settles after closure" {
+    let t = Tissue {}
+    let length = t.slice(v(0.0, 0.0, -0.1), v(0.02, 0.0, 0.1), 0.01)
+    assert length > 0.17 && length < 0.25
+    assert t.cut[0] == 0.0 && t.cut[12] == 1.0
+    t.spread = 0.95
+    for _ in 0..90u64 { t.step(1.0/90.0) }
+    assert t.surface(true, 12, 0.0).x - t.surface(false, 12, 0.0).x > 0.27
+    t.fasten(0.0)
+    for _ in 0..90u64 { t.step(1.0/90.0) }
+    assert std.f32.abs(t.surface(true, 12, 0.0).x - t.surface(false, 12, 0.0).x) < 0.003
+    assert t.fastened[12] && !t.fastened[4]
+}
+
+test "pinching the elastic cage compresses width, redistributes volume and recovers" {
+    let p = Part.new(0, math.Vec3.ZERO, 0.05, 0.1, 0.9)
+    p.grip()
+    for _ in 0..7u64 { p.cage.step(1.0/90.0, 300.0) }
+    assert p.cage.deform(math.Vec3.X).x < 0.96
+    assert p.cage.deform(math.Vec3.Z).z > 1.0
+    for _ in 0..300u64 { p.cage.step(1.0/90.0, 300.0) }
+    assert p.cage.energy == 0.0
+    assert p.cage.deform(math.Vec3.Y).y == 1.0
+}
+
+test "thrown parts rebound and separate without tunnelling out of the room" (seed: u64) {
+    let d = Dice { state: (seed % 999983).to_u32() }
+    let a = Part.new(4, v(0.0, 0.1, 0.0), 0.055, 0.2, 0.85)
+    let b = a
+    a.release(LOOSE, v(0.5, -2.0, d.signed()))
+    b.release(LOOSE, v(-0.3, -2.0, d.signed()))
+    let parts = [a,b]
+    for _ in 0..360u64 {
+        for i in 0..2u64 { parts[i].step(1.0/90.0, math.Vec3.ZERO, math.Quat.IDENTITY, 7.0) }
+        separate(mut parts)
+    }
+    assert parts[0].pos.sub(parts[1].pos).length() > 0.083
+    assert parts[0].pos.y >= -0.91 && parts[0].pos.y < 0.0
+}
+
+test "droplet slots are bounded, settle on contact, and can be cleaned" {
+    let f = Fluid.new(11, 1.0, 0)
+    for _ in 0..20u64 { f.burst(v(0.0, 0.12, 0.0), math.Vec3.ZERO, 50, 0.2) }
+    f.step(0.01, 8.0)
+    assert f.total == 1000 && f.active == f.limit
+    for _ in 0..120u64 { f.step(0.01, 8.0) }
+    assert f.active == 0 && f.wet > 0 && f.wet <= STAINS
+    let removed: f32 = 0.0
+    for _ in 0..120u64 { removed += f.vacuum(math.Vec3.ZERO, 0.01, 0.20) }
+    f.step(0.01, 8.0)
+    assert removed > 0.0 && f.wet == 0
+    f.intensity = 0.0
+    f.burst(math.Vec3.ZERO, math.Vec3.ONE, 45, 3.0)
+    f.step(0.01, 8.0)
+    assert f.active == 0
+}
+
+test "a fast blade catches thin targets between frames" {
+    assert distance(math.Vec3.ZERO, v(-0.1, 1.0, 0.0), v(0.1, 2.0, 0.0)) < 0.001
+    assert distance(math.Vec3.ZERO, math.Vec3.X, math.Vec3.X) == 1.0
+}

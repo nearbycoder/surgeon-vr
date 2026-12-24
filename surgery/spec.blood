@@ -1,0 +1,114 @@
+/// Ward data. IDs belong to the content catalog. Case saves use permanent string keys.
+namespace surgery
+
+@derive(Copy)
+pub struct Chart {
+    pub ward: u32
+    pub species: u32
+    pub zone: u32
+    pub room: u32
+    pub covered: bool
+    pub layout: [u32; 9]
+    pub count: u32
+    pub steps: [u32; 24]
+}
+
+@derive(Copy)
+pub struct Step { pub action: u32, pub slot: u32, pub item: u32 }
+
+pub fn unpack(word: u32) -> Step {
+    Step { action: word & 255, slot: (word >> 8) & 255, item: (word >> 16) & 255 }
+}
+
+pub fn Step.pack(s: Step) -> u32 { s.action | (s.slot << 8) | (s.item << 16) }
+
+@derive(Copy)
+pub struct Profile { pub scale: f32, pub bpm: f32, pub skin: u32 }
+@derive(Copy)
+pub struct Kind { pub form: u32, pub radius: f32, pub mass: f32, pub softness: f32, pub color: u32 }
+@derive(Copy)
+pub struct Instrument { pub kg: f32, pub pulse: f32, pub ms: f32 }
+
+pub const CAREER: u32 = 0
+pub const EMERGENCY: u32 = 1
+pub const SANDBOX: u32 = 2
+pub const TRAUMA: u32 = 3
+pub const ALIEN: u32 = 4
+pub const ZOMBIE: u32 = 5
+pub const LAB: u32 = 6
+pub const SPEED: u32 = 7
+pub const BLACKOUT: u32 = 8
+pub const CHAOS: u32 = 9
+pub const DAILY: u32 = 10
+pub const COOP: u32 = 11
+
+pub const DONOR_SLOT: u64 = 9
+pub const FREE_SLOT: u64 = 10
+pub const NONE: u32 = 99
+pub const BLUE: math.Vec3 = math.Vec3 { x: -0.369, y: -0.005, z: 0.024 }
+pub const RED: math.Vec3 = math.Vec3 { x: 0.369, y: -0.005, z: 0.024 }
+
+pub fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn sat(x: f32) -> f32 { anatomy.sat(x) }
+pub fn flat(a: math.Vec3) -> math.Vec3 { anatomy.flat(a) }
+pub fn gap(a: math.Vec3, b: math.Vec3) -> f32 { flat(a.sub(b)).length() }
+pub fn near(a: math.Vec3, b: math.Vec3, r: f32) -> bool {
+    gap(a,b) <= r && std.f32.abs(a.y - b.y) < 0.135
+}
+pub fn number(ok: bool) -> f32 { if ok { 1.0 } else { 0.0 } }
+pub fn part_of(id: u32, pos: math.Vec3) -> anatomy.Part {
+    let k = kind(id)
+    anatomy.Part.new(id, pos, k.radius, k.mass, k.softness)
+}
+
+/// Slot centres are stable during a round, even while the component is displaced.
+pub fn socket(index: u32, chart: Chart, proportions: f32) -> math.Vec3 {
+    let col = (index % 3).to_f32() - 1.0
+    let row = (index / 3).to_f32() - 1.0
+    let width: f32 = if chart.zone == ZONE_LIMB { 0.068 } else { 0.091 }
+    let taper: f32 = if chart.zone == ZONE_FACE && row == 1.0 { 0.76 } else { 1.0 }
+    v(col * width * taper * proportions, -0.004 - 0.013 * std.f32.abs(col), row * 0.101)
+}
+
+pub fn insert(mut chart: Chart, at: u32, step: Step) {
+    if chart.count >= 24 || at >= chart.count { return }
+    let i = chart.count
+    while i > at {
+        chart.steps[i.to_u64()] = chart.steps[(i - 1).to_u64()]
+        i -= 1
+    }
+    chart.steps[at.to_u64()] = step.pack()
+    chart.count += 1
+}
+
+/// Challenge modes change the actual sequence and payload, including the daily seed.
+pub fn remix(mut c: Chart, mode: u32, mut dice: anatomy.Dice, shift: u32) {
+    if mode == LAB {
+        let altered = false
+        for i in 0..c.count.to_u64() {
+            let s = unpack(c.steps[i])
+            if s.action == OP_GRAFT || s.action == OP_IMPLANT {
+                let options = [ITEM_NOVA, ITEM_CHIP, ITEM_COIL, ITEM_EYE, ITEM_GEAR, ITEM_DUCK, ITEM_TENTACLE]
+                s.item = options[(dice.next()*7.0).to_u64() % 7]
+                s.action = OP_IMPLANT
+                c.steps[i] = s.pack()
+                altered = true
+            }
+        }
+        if !altered {
+            insert(mut c, c.count - 1, Step { action: OP_IMPLANT, slot: 4, item: ITEM_NOVA })
+        }
+        c.room = 2
+    }
+    if mode == DAILY || mode == CHAOS || mode == TRAUMA || mode == EMERGENCY {
+        let extra = if mode == TRAUMA || mode == EMERGENCY { 1 + std.num.min(3, shift) } else { 2 }
+        let options = [OP_SCAN,OP_FLUSH,OP_LASER,OP_SCOPE,OP_STAPLE,OP_DRAIN]
+        for _ in 0..extra {
+            let slot = (dice.next() * 9.0).to_u32() % 9
+            let action = options[(dice.next()*6.0).to_u64() % 6]
+            let at: u32 = if c.covered { 3 } else { 0 }
+            insert(mut c, std.num.min(at, c.count-1), Step { action, slot, item: c.layout[slot.to_u64()] })
+        }
+    }
+    if mode == SANDBOX { c.covered = false; c.count = 0 }
+}

@@ -1,0 +1,167 @@
+namespace surgery
+
+fn gurney(r: Round) -> bxr.geo.Mesh {
+    let m = model(12)
+    let color: u32 = if r.chart.room == 3 { 0x465e51 } else if r.chart.room >= 4 { 0x244059 } else { 0x17696d }
+    m.box(v(0.0,-0.166,0.057),v(0.602,0.071,1.76),SILVER,METAL,0.027)
+    m.box(v(0.0,-0.119,0.058),v(0.563,0.072,1.72),0x142e33,ENAMEL,0.029)
+    m.box(v(0.0,-0.081,0.0),v(0.545,0.068,1.54),color,CLOTH,0.03)
+    m.box(v(0.0,-0.043,-0.48),v(0.436,0.097,0.35),0x8cbcb4,CLOTH,0.046)
+    for s in [-1.0f32,1.0] {
+        m.rod(v(0.296*s,-0.106,-0.735),v(0.296*s,-0.106,0.84),0.014,SILVER,METAL)
+        for i in 0..5u64 {
+            m.rod(v(0.29*s,-0.164,-0.68+i.to_f32()*0.324),v(0.29*s,-0.101,-0.68+i.to_f32()*0.324),0.0125,NIGHT,MATTE)
+        }
+        // Deep side pans with a coloured lip and raised rails.
+        let x = 0.369*s
+        let strip: u32 = if s > 0.0 { RED_INK } else { 0x28c7ed }
+        m.box(v(x,-0.080,0.0),v(0.210,0.042,0.512),0x899fa8,METAL,0.018)
+        m.box(v(x,-0.058,0.0),v(0.187,0.006,0.488),0x526973,METAL,0.003)
+        for k in [-1.0f32,1.0] {
+            m.box(v(x+k*0.100,-0.046,0.0),v(0.011,0.052,0.511),SILVER,METAL,0.005)
+            m.box(v(x,-0.044,0.248*k),v(0.191,0.053,0.012),SILVER,METAL,0.005)
+            m.box(v(x+k*0.097,-0.018,0.0),v(0.005,0.005,0.486),strip,LED,0.002)
+            m.box(v(x,-0.016,0.247*k),v(0.195,0.004,0.006),strip,LED,0.001)
+        }
+        m.box(v(x,-0.049,-0.203),v(0.171,0.015,0.056),NIGHT,MATTE,0.006)
+        m.box(v(x,-0.041,-0.178),v(0.154,0.002,0.003),strip,LED)
+        for i in 0..8u64 {
+            m.box(v(x,-0.054,0.088+i.to_f32()*0.018),v(0.143,0.006,0.006),0x748994,METAL,0.002)
+        }
+        // Cloth at the two shoulders and around the lower body.
+        m.box(v(0.0,-0.024,s*0.251),v(0.425,0.091,0.138),color,CLOTH,0.024)
+        m.box(v(0.215*s,-0.036,0.0),v(0.074,0.091,0.51),color,CLOTH,0.029)
+        m.box(v(0.205*s,0.007,0.0),v(0.022,0.012,0.41),0x438889,CLOTH,0.004)
+        m.box(v(0.0,0.019,s*0.197),v(0.408,0.021,0.018),0x388583,CLOTH,0.007)
+        m.ball(v(0.094*s,-0.006,0.573),v(0.128,0.109,0.43),color,CLOTH,rx(0.039),18)
+        for i in 0..8u64 {
+            let z = 0.274 + i.to_f32()*0.076
+            m.arc(v(0.018*s,0.051,z),v(0.12*s,0.148,z+0.03),v(0.207*s,0.016,z-0.033),0.010,color,CLOTH,7)
+        }
+    }
+    // Mattress seams and straps keep the field separate from the instrument trays.
+    for z in [0.321f32,0.692] {
+        m.box(v(0.0,0.094,z),v(0.464,0.020,0.058),NIGHT,MATTE,0.009)
+        m.box(v(0.0,0.111,z),v(0.077,0.014,0.058),SILVER,METAL,0.003)
+        m.box(v(0.0,0.120,z),v(0.042,0.008,0.036),BLACK)
+    }
+    move m.mesh
+}
+
+fn bed(r: Round) -> bxr.geo.Mesh {
+    let m = model(10)
+    let machine = r.chart.species == BODY_ROBOT || r.chart.zone == ZONE_CORE
+    let muscle = if machine { NIGHT } else { WINE }
+    let fiber = if machine { 0x60646a } else { MEAT }
+    m.box(v(0.0,-0.078,0.0),v(0.396,0.055,0.395),muscle,if machine { METAL } else { SKIN },0.022)
+    for side in [-1.0f32,1.0] {
+        let x = 0.165*side
+        m.ball(v(x,-0.016,0.0),v(0.043,0.052,0.203),fiber,SKIN)
+        for j in 0..9u64 {
+            let z = -0.17 + 0.042 * j.to_f32()
+            let end = v(side*(0.065+0.024*sine(j.to_f32()*1.8)),-0.045,z-0.026)
+            m.arc(v(0.189*side,-0.012,z+0.019),v(0.16*side,0.029,z),end,0.016,fiber,SKIN,6)
+            m.arc(v(0.183*side,-0.006,z+0.023),v(0.145*side,0.030,z),end,0.003,if machine { AMBER } else { 0xd36459 },SKIN,5)
+            if j % 2 == 0 && (r.chart.zone == ZONE_CHEST || machine || r.chart.zone == ZONE_LIMB) {
+                let c: u32 = if machine { SILVER } else { BONE }
+                let f = if machine { METAL } else { ENAMEL }
+                m.arc(v(0.193*side,-0.007,z),v(0.146*side,0.052,z-0.024),v(0.112*side,0.033,z-0.018),0.011,c,f,6)
+                m.ball(v(0.113*side,0.033,z-0.018),v(0.012,0.013,0.014),c,f)
+            }
+        }
+        for j in 0..3u64 {
+            let path: Vec<math.Vec3> = []
+            for k in 0..=16u64 {
+                let a = k.to_f32()*0.81+j.to_f32()
+                path.push(v(side*(0.044+0.044*j.to_f32()+sine(a)*0.013),-0.023+0.019*cosine(a),-0.175+k.to_f32()*0.021))
+            }
+            let vein: u32 = if j == 1 { 0x492953 } else { 0x971421 }
+            m.pipe(path,0.0086,if machine { 0xac591e } else { vein },ENAMEL)
+        }
+        for j in 0..13u64 {
+            let x2 = (j.to_f32()-6.0)*0.0267
+            let size = 0.018 + 0.006*sine(x2*66.0)
+            m.ball(v(x2,-0.019,side*0.165),v(0.023,0.031,size),if machine { BLACK } else { 0xaa3c40 },SKIN,math.Quat.IDENTITY,8)
+        }
+    }
+    if r.chart.zone == ZONE_SKULL || r.chart.zone == ZONE_FACE {
+        for i in 0..32u64 {
+            let a = TAU*i.to_f32()/32.0
+            m.ball(v(0.152*cosine(a),0.010,0.174*sine(a)),v(0.021,0.025,0.025),BONE,ENAMEL,math.Quat.IDENTITY,9)
+        }
+    }
+    move m.mesh
+}
+
+fn patient_head(r: Round) -> bxr.geo.Mesh {
+    let m = model(14)
+    let id = r.chart.species
+    let alien = id == BODY_ALIEN
+    let robot = id == BODY_ROBOT
+    let beast = id == BODY_BEAST
+    let ghoul = id == BODY_ZOMBIE
+    let ghost = id == BODY_WRAITH
+    let c = profile(id).skin
+    let finish = if robot { ENAMEL } else { SKIN }
+    // Supine, looking up, crown towards -Z.
+    let width = if beast { 0.133 } else if alien { 0.115 } else { 0.099 }
+    m.drum(v(0.0,-0.016,0.104),0.062,0.15,c,finish,rx(HALF_PI))
+    if robot {
+        m.box(math.Vec3.ZERO,v(0.241,0.175,0.242),c,finish,0.045)
+        m.box(v(0.0,0.086,-0.021),v(0.205,0.035,0.093),NIGHT,ENAMEL,0.012)
+        for i in 0..9u64 { m.box(v(i.to_f32()*0.016-0.064,0.089,0.062),v(0.008,0.012,0.046),BLACK,MATTE) }
+    } else {
+        m.ball(v(0.0,0.008,-0.019),v(width,0.107,if alien { 0.151 } else { 0.118 }),c,finish,math.Quat.IDENTITY,24)
+        m.ball(v(0.0,0.026,0.047),v(width*0.81,0.079,0.087),c,finish,rx(-0.19),22)
+        m.ball(v(0.0,0.101,0.011),v(0.024,0.029,0.043),c,finish,rx(-0.41))
+    }
+    for s in [-1.0f32,1.0] {
+        let x = s*width
+        m.ball(v(x,0.009,0.0),v(0.024,0.019,0.041),c,finish)
+        m.ball(v(x,0.024,-0.001),v(0.014,0.009,0.023),if robot { NIGHT } else { 0x854a47 },finish)
+        m.ball(v(x*0.52,0.084,0.026),v(width*0.37,0.021,0.036),c,finish)
+        let eye = v(x*0.422,0.102,-0.020)
+        let eye_col: u32 = if ghost { 0xd6fcff } else if robot { RED_INK } else if alien { 0x0d0a1b } else { 0xe6d5b2 }
+        let scale: f32 = if alien { 1.37 } else if beast { 0.89 } else { 1.0 }
+        m.ball(eye,v(0.029,0.018,0.026).scale(scale),eye_col,if robot || ghost { LED } else { ENAMEL },rz(-0.22*s))
+        if !alien && !ghost && !robot {
+            m.ball(eye.add(v(-0.004*s,0.016,0.0)),v(0.014,0.005,0.014),if ghoul { 0xa9bd76 } else { 0x294949 },ENAMEL)
+            m.ball(eye.add(v(-0.004*s,0.020,0.0)),v(0.007,0.003,0.007),BLACK,ENAMEL)
+            m.ball(eye.add(v(0.0,0.023,0.0)),math.Vec3.splat(0.0028),PEARL,LED)
+        }
+        if !robot {
+            let brow: u32 = if alien || ghost { c } else { 0x482c24 }
+            m.ball(v(x*0.46,0.106,-0.050),v(0.038,0.011,0.011),brow,finish,ry(0.31*s))
+            if beast || id == BODY_HUMANOID {
+                let a = v(x*0.60,0.059,-0.079)
+                let b = a.add(v(s*0.032,0.057,-0.061))
+                m.taper(a,b,if beast { 0.037 } else { 0.021 },0.004,0x82563d,ENAMEL)
+                if beast { m.taper(b,b.add(v(s*0.02,0.068,0.022)),0.021,0.001,BONE,ENAMEL) }
+            }
+        }
+        if ghost {
+            for j in 0..6u64 {
+                let z = (j.to_f32()-3.0)*0.029
+                m.arc(v(x*0.64,0.024,z),v(x*1.87,0.14,z-0.041),v(x*1.37,0.024,z-0.09),0.008,0xb693c3,ENAMEL)
+            }
+        }
+        if ghoul {
+            for j in 0..4u64 { m.box(v(x*0.57,0.087,-0.073+j.to_f32()*0.019),v(0.023,0.004,0.006),SILVER,METAL) }
+        }
+        if !robot {
+            m.arc(v(0.0,0.123,0.054),v(0.081*s,0.101,0.03),v(0.100*s,0.02,0.006),0.005,0x41908d,MATTE)
+            if id == BODY_HUMANOID { m.ball(v(0.056*s,0.111,0.049),v(0.044,0.012,0.014),0x49291f,MATTE,ry(s*0.15)) }
+            if beast { m.taper(v(0.067*s,0.071,0.073),v(0.082*s,0.157,0.039),0.021,0.001,BONE,ENAMEL) }
+        }
+    }
+    if alien || robot {
+        m.drum(v(0.0,0.114,-0.058),0.028,0.022,if alien { 0x0c0618 } else { RED_INK },if robot { LED } else { ENAMEL })
+        m.hoop(v(0.0,0.13,-0.058),0.029,0.005,SILVER,METAL)
+    }
+    if !robot {
+        m.ball(v(0.0,0.113,0.048),v(0.055,0.035,0.058),0x558c89,ENAMEL)
+        m.drum(v(0.0,0.149,0.062),0.026,0.022,TEAL,ENAMEL)
+        m.hoop(v(0.0,0.161,0.062),0.024,0.004,SILVER,METAL)
+    }
+    move m.mesh
+}

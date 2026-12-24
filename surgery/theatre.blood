@@ -1,0 +1,175 @@
+namespace surgery
+
+struct Theatre {
+    gurney: bxr.Entity
+    muscle: bxr.Entity
+    head: bxr.Entity
+    leads: bxr.Entity
+    signs: Vec<bxr.ui.Text> = []
+    screen: bxr.Entity
+    dashboard: bxr.Entity
+    flood: bxr.Entity
+    visitor: bxr.Entity
+    ghost: bxr.Entity
+    robot: bxr.Entity
+    watches: Vec<bxr.Entity> = []
+    illumination: f32 = 1.0
+    flood_depth: f32 = 0.0
+}
+
+fn lighting(mut w: bxr.World, b: Bench, room: u32, power: f32, level: f32) {
+    let (accent,_) = room_palette(room)
+    let low = room >= 2
+    let wash = rgb(accent)
+    let ambient: f32 = if low { 0.47 } else { 0.83 }
+    w.env = bxr.Env {
+        sun_dir: v(0.42,-0.85,-0.33)
+        sun_color: v(2.63,2.81,2.88).scale(power * ambient).add(v(0.25,0.033,0.044).scale(1.0-power))
+        exposure: 0.96
+        sky_top: v(0.54,0.67,0.75).scale(power*ambient)
+        sky_horizon: v(0.22,0.34,0.38).scale(power*ambient).add(wash.scale(0.20))
+        sky_ground: v(0.042,0.061,0.068).add(wash.scale(0.06))
+        lamp: bxr.Lamp {
+            pos: b.center.add(v(0.065,0.761,0.028)), reach: 2.4
+            color: v(1.23,1.47,1.66).scale((0.13+power*0.87)*(1.0+level*0.085))
+        }
+    }
+}
+
+fn life_support() -> bxr.geo.Mesh {
+    let m = model()
+    let a = v(0.0,0.198,-0.359)
+    m.arc(a,v(-0.033,0.317,-0.369),v(-0.268,0.117,-0.403),0.016,TEAL,ENAMEL,18)
+    m.arc(v(-0.268,0.117,-0.403),v(-0.464,-0.036,-0.374),v(-0.524,0.013,-0.546),0.016,TEAL,ENAMEL)
+    for i in 1..17u64 {
+        let t = i.to_f32()/17.0
+        let end = v(-0.268,0.117,-0.403)
+        let mid = v(-0.033,0.317,-0.369)
+        let pos = a.scale((1.0-t)*(1.0-t)).add(mid.scale(2.0*t*(1.0-t))).add(end.scale(t*t))
+        let dir = mid.sub(a).scale(1.0-t).add(end.sub(mid).scale(t))
+        m.hoop(pos,0.016,0.0018,0x51908d,ENAMEL,math.Quat.from_rotation_arc(math.Vec3.Y,dir),9)
+    }
+    for s in [-1.0f32,1.0] {
+        let x = s*0.251
+        m.ball(v(x,-0.017,-0.055),v(0.046,0.049,0.273),0x246265,CLOTH,rz(-0.16*s))
+        for i in 0..2u64 {
+            let z = -0.143+0.235*i.to_f32()
+            m.box(v(x,0.024,z),v(0.088,0.014,0.047),NIGHT,GRIP,0.006)
+            m.box(v(x,0.034,z),v(0.063,0.008,0.022),SILVER,METAL,0.004)
+        }
+        for j in 0..3u64 {
+            let z = -0.282+j.to_f32()*0.042
+            let point = v(s*0.167,0.031,z)
+            m.drum(point,0.018,0.008,PEARL,ENAMEL)
+            let c: u32 = if j == 0 { RED_INK } else if j == 1 { 0x289f97 } else { AMBER }
+            m.drum(point.add(v(0.0,0.007,0.0)),0.009,0.009,c,ENAMEL)
+            m.arc(point.add(v(0.0,0.012,0.0)),v(s*0.311,0.112,z),v(s*0.429,0.063,-0.491),0.0031,c,ENAMEL)
+        }
+    }
+    move m.mesh
+}
+
+fn monitor_frame() -> bxr.geo.Mesh {
+    let m = model()
+    m.box(math.Vec3.ZERO,v(0.438,0.321,0.158),0x8badae,ENAMEL,0.033)
+    m.box(v(0.0,0.003,0.08),v(0.416,0.285,0.037),NIGHT,ENAMEL,0.014)
+    m.box(v(-0.026,0.009,0.10),v(0.333,0.225,0.014),BLACK,ENAMEL,0.006)
+    for i in 0..4u64 {
+        let y = -0.083+0.054*i.to_f32()
+        m.drum(v(0.169,y,0.106),0.017,0.022,if i == 3 { RED_INK } else { SILVER },ENAMEL,rx(HALF_PI))
+        m.drum(v(0.169,y,0.12),0.006,0.004,if i == 3 { AMBER } else { MINT },LED,rx(HALF_PI))
+    }
+    m.box(v(0.0,0.19,0.0),v(0.241,0.025,0.049),SILVER,METAL,0.008)
+    for x in [-0.106f32,0.106] { m.rod(v(x,0.159,0.0),v(x,0.19,0.0),0.014,SILVER,METAL) }
+    m.rod(v(0.0,-0.13,0.0),v(0.0,-0.72,0.0),0.026,SILVER,METAL)
+    move m.mesh
+}
+
+fn assistant_mesh() -> bxr.geo.Mesh {
+    let m = model(14)
+    m.ball(math.Vec3.ZERO,v(0.11,0.114,0.106),0x748881,SKIN)
+    m.ball(v(0.0,0.067,0.0),v(0.119,0.084,0.116),TEAL,CLOTH)
+    m.cross(v(0.0,0.074,0.117),0.052,PEARL,MATTE)
+    for s in [-1.0f32,1.0] {
+        m.ball(v(0.039*s,0.01,0.096),math.Vec3.splat(0.029),PEARL,ENAMEL)
+        m.ball(v(0.035*s,0.01,0.121),math.Vec3.splat(0.014),BLACK,ENAMEL)
+    }
+    m.box(v(0.0,-0.057,0.083),v(0.174,0.081,0.044),0x469b93,CLOTH,0.018)
+    m.ball(v(0.0,-0.373,-0.032),v(0.261,0.331,0.172),TEAL,CLOTH)
+    move m.mesh
+}
+
+fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round) -> Theatre {
+    let room = r.chart.room
+    let p = pal.paint
+    let z = math.Vec3.ZERO
+    let _ = w.spawn(w.mesh(architecture(room)),p,z)
+    let _ = w.spawn(w.mesh(machines(room)),p,z)
+    let overhead = w.mesh(lamp())
+    for s in [-1.0f32,1.0] {
+        let _ = spawn(mut w,overhead,p,v(s*0.553,2.087,-0.965),rz(-0.355*s).mul(rx(-0.395)))
+    }
+    let m = v(-0.511,1.264,-0.977)
+    let q = ry(0.435).mul(rx(-0.171))
+    let frame = w.mesh(monitor_frame())
+    let _ = spawn(mut w,frame,p,m,q)
+    let screen = spawn(mut w,pal.plane,pal.screen,m.add(q.mul_vec3(v(-0.026,0.009,0.109))),q,v(0.317,0.209,1.0))
+    let dashboard = w.spawn(pal.plane,pal.console,v(0.0,1.34,-1.2))
+    let gurney = w.spawn(w.mesh(gurney(r)),p,z)
+    let muscle = w.spawn(w.mesh(bed(r)),p,z)
+    let head = w.spawn(w.mesh(patient_head(r)),p,z)
+    let leads = w.spawn(w.mesh(life_support()),p,z)
+    let visitor = w.spawn(w.mesh(assistant_mesh()),p,z)
+    let flood = w.spawn(pal.base,pal.quartz,z)
+    let ghost = w.spawn(pal.dot,pal.quartz,z)
+    let robot = w.spawn(pal.rod,pal.shine,z)
+    let t = Theatre { gurney,muscle,head,leads,screen,dashboard,flood,visitor,ghost,robot }
+    let warning = match room {
+        0 => "ST. MERCY  /  OR 01"
+        1 => "TRAUMA  /  WALK-INS"
+        2 => "LAB 09  /  NO RETURNS"
+        3 => "MORGUE  /  SHH!"
+        4 => "EARTH  /  DECLARE ALL"
+        _ => "IF IT MOVES, BILL IT"
+    }
+    let _ = words(mut w,pal,warning,v(0.064,2.535,-2.28),0.079,PEARL)
+    let _ = words(mut w,pal,"EXIT  /  NO REFUNDS",v(0.0,2.427,2.317),0.045,PEARL,ry(PI))
+    t.signs.push(words(mut w,pal,"DONOR",z,0.017,0x6bebff))
+    t.signs.push(words(mut w,pal,"DISCARD",z,0.017,0xff776e))
+    let gallery: u64 = if r.opt.perk(12) > 0.0 { 4 } else { 1 }
+    for i in 0..gallery {
+        let _ = spawn(mut w,w.mesh(assistant_mesh()),p,v(-0.748+0.5*i.to_f32(),1.647,-1.996),ry(0.14))
+    }
+    t
+}
+
+fn Theatre.animate(mut t: Theatre, mut w: bxr.World, b: Bench, r: Round, xr: bool) {
+    let incident = r.monitor.incident
+    let shaky = if r.opt.reduced { 0.0 } else { 1.0 }
+    let flicker = 0.008 * sine(11.0*r.clock) * shaky
+    let power = if incident == 1 { 0.125 + flicker } else { 1.0 + flicker }
+    lighting(mut w,b,r.chart.room,power,r.opt.perk(0))
+    b.place(mut w,t.gurney,math.Vec3.ZERO)
+    b.place(mut w,t.muscle,math.Vec3.ZERO)
+    let twitch = r.monitor.reaction * shaky
+    let head = v(0.0,0.033+0.0024*sine(r.clock*1.91),-0.421)
+    b.place(mut w,t.head,head,rz(twitch*0.19*sine(r.clock*19.0)),math.Vec3.splat(profile(r.chart.species).scale))
+    b.place(mut w,t.leads,math.Vec3.ZERO)
+    for i in 0..2u64 {
+        let sign: f32 = if i == 0 { -1.0 } else { 1.0 }
+        t.signs[i].place_at(mut w,bxr.input.Pose {pos:b.world(v(0.369*sign,-0.038,-0.198)),rot:b.rot.mul(rx(-HALF_PI))},b.zoom)
+    }
+    visible(mut w,t.dashboard,xr)
+    visible(mut w,t.visitor,incident == 11 || incident == 8)
+    if incident == 11 || incident == 8 {
+        pose(mut w,t.visitor,v(0.43,1.22+0.085*sine(r.clock*2.6),-1.05),ry(-0.51).mul(rz(0.26)))
+    }
+    visible(mut w,t.flood,incident == 7)
+    if incident == 7 {
+        pose(mut w,t.flood,v(0.0,0.48+0.035*sine(r.clock*3.0),0.0),math.Quat.IDENTITY,v(5.31,1.0,4.96))
+    }
+    visible(mut w,t.ghost,incident == 9)
+    if incident == 9 { b.place(mut w,t.ghost,v(0.25*sine(r.clock*2.0),0.25,-0.389),ry(r.clock),v(0.11,0.163,0.07)) }
+    visible(mut w,t.robot,incident == 4)
+    if incident == 4 { line(mut w,t.robot,v(0.81,1.52,-1.27),b.world(v(0.231,0.18,-0.138+0.079*sine(r.clock*3.75))),0.027) }
+}

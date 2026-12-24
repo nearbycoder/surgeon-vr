@@ -1,0 +1,166 @@
+/// Ballistic droplets splat on impact. Nearby deposits merge by area and spread
+/// into persistent pools. Fixed rings keep a long night shift bounded.
+namespace anatomy
+
+pub const DROPS: u64 = 400
+pub const STAINS: u64 = 184
+pub const DRAPES: u32 = 0
+pub const CAVITY: u32 = 1
+pub const FLOOR: u32 = 2
+pub const WALL: u32 = 3
+pub const PAN: u32 = 4
+
+@derive(Copy)
+pub struct Drop {
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub vel: math.Vec3 = math.Vec3.ZERO
+    pub r: f32 = 0.0
+    pub life: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Stain {
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub r: f32 = 0.0
+    pub area: f32 = 0.0
+    pub aspect: f32 = 1.0
+    pub angle: f32 = 0.0
+    pub surface: u32 = 0
+    pub age: f32 = 0.0
+}
+
+pub struct Fluid {
+    pub drops: Vec<Drop> = []
+    pub stains: Vec<Stain> = []
+    pub active: u64 = 0
+    pub wet: u64 = 0
+    pub limit: u64 = DROPS
+    pub intensity: f32 = 1.0
+    pub dice: Dice = Dice {}
+    pub spray: f32 = 0.0
+    pub total: u32 = 0
+    cursor: u64 = 0
+    next: u64 = 0
+    merge: u64 = 0
+}
+
+pub fn Fluid.new(seed: u32, intensity: f32, quality: u32) -> Fluid {
+    let f = Fluid { dice: Dice { state: seed }, intensity }
+    f.limit = if quality == 0 { 96 } else if quality == 1 { 224 } else { DROPS }
+    f.drops.reserve(DROPS)
+    f.stains.reserve(STAINS)
+    for _ in 0..DROPS { f.drops.push(Drop {}) }
+    for _ in 0..STAINS { f.stains.push(Stain {}) }
+    f
+}
+
+pub fn Fluid.clear(mut f: Fluid) {
+    for i in 0..DROPS { f.drops[i].life = 0.0 }
+    for i in 0..STAINS { f.stains[i].area = 0.0; f.stains[i].r = 0.0 }
+    f.active = 0
+    f.wet = 0
+    f.spray = 0.0
+}
+
+pub fn Fluid.mark(mut f: Fluid, p: math.Vec3, r: f32, surface: u32) {
+    if f.intensity <= 0.0 { return }
+    let area = r * r
+    // Most drops are tiny. Only look for a pool on a substantial impact.
+    if r > 0.012 {
+        for k in 0..18u64 {
+            let i = (f.merge + STAINS - 1 - k) % STAINS
+            let old = f.stains[i]
+            if old.area > 0.0 && old.surface == surface && old.pos.sub(p).length_sq() < (old.area + area) * 0.9 {
+                f.stains[i].area = std.f32.min(0.012, old.area + area * 0.72)
+                f.stains[i].age = 0.0
+                return
+            }
+        }
+    }
+    let i = f.next
+    let angle = f.dice.next() * 6.28
+    let aspect = 0.66 + f.dice.next() * 0.62
+    f.stains[i] = Stain { pos: p, r: r * 0.52, area, aspect, angle, surface }
+    f.next = (i + 1) % STAINS
+    f.merge = f.next
+}
+
+pub fn Fluid.burst(mut f: Fluid, at: math.Vec3, dir: math.Vec3, count: u32, force: f32) {
+    if f.intensity <= 0.0 { return }
+    let n = std.num.min((count.to_f32() * f.intensity + 0.5).to_u32(), 140)
+    for _ in 0..n {
+        let dx = f.dice.signed()
+        let dz = f.dice.signed()
+        let height = f.dice.next()
+        let speed = force * (0.23 + 0.94 * f.dice.next())
+        let radius = (0.0016 + 0.006 * height * height) * std.f32.min(1.35, 0.7 + f.intensity * 0.32)
+        let vel = dir.add(v(dx * 0.95, height * 1.70, dz * 0.82)).scale(speed)
+        f.drops[f.cursor] = Drop { pos: at, vel, r: radius, life: 1.9 }
+        f.cursor = (f.cursor + 1) % f.limit
+    }
+    f.total += n
+    f.spray = sat(f.spray + force * n.to_f32() * 0.004)
+}
+
+/// The raised cloth, operating field, side trays and tile are independent receivers.
+pub fn receiver(x: f32, z: f32) -> (u32, f32) {
+    let a = std.f32.abs(x)
+    let b = std.f32.abs(z)
+    if a < 0.191 && b < HALF { return (CAVITY, -0.045) }
+    if a < 0.278 && b < 0.735 { return (DRAPES, -0.044) }
+    if a < 0.477 && b < 0.258 { return (PAN, -0.056) }
+    (FLOOR, -0.908)
+}
+
+pub fn Fluid.vacuum(mut f: Fluid, at: math.Vec3, dt: f32, reach: f32) -> f32 {
+    let removed: f32 = 0.0
+    for i in 0..STAINS {
+        if f.stains[i].area <= 0.0 { continue }
+        let d = flat(at.sub(f.stains[i].pos))
+        let range = reach + f.stains[i].r
+        if d.length_sq() >= range * range { continue }
+        f.stains[i].pos = f.stains[i].pos.add(d.scale(4.0 * dt))
+        let take = std.f32.min(f.stains[i].area, dt * 0.012)
+        f.stains[i].area -= take
+        removed += take
+        if f.stains[i].area <= 0.0 { f.stains[i].r = 0.0 }
+    }
+    for i in 0..f.limit {
+        if f.drops[i].life <= 0.0 { continue }
+        let d = at.sub(f.drops[i].pos)
+        if d.length_sq() < reach * reach * 3.0 {
+            f.drops[i].vel = d.normalize_or_zero().scale(1.7)
+            if d.length_sq() < 0.0016 { f.drops[i].life = 0.0 }
+        }
+    }
+    removed
+}
+
+pub fn Fluid.step(mut f: Fluid, dt: f32, gravity: f32) {
+    f.active = 0
+    f.wet = 0
+    f.spray = std.f32.max(0.0, f.spray - dt * 0.36)
+    for i in 0..f.limit {
+        if f.drops[i].life <= 0.0 { continue }
+        let d = f.drops[i]
+        d.life -= dt
+        d.vel.y -= gravity * dt
+        d.pos = d.pos.add(d.vel.scale(dt))
+        let (surface, h) = receiver(d.pos.x, d.pos.z)
+        if d.pos.y <= h && d.vel.y < 0.0 {
+            let lift = (i % 11).to_f32() * 0.00011
+            f.mark(v(d.pos.x, h + lift + 0.002, d.pos.z), d.r * (1.26 + f.dice.next() * 2.72), surface)
+            d.life = 0.0
+        } else if d.pos.z < -1.93 {
+            f.mark(v(d.pos.x, d.pos.y, -1.924), d.r * 3.4, WALL)
+            d.life = 0.0
+        } else { f.active += 1 }
+        f.drops[i] = d
+    }
+    for i in 0..STAINS {
+        if f.stains[i].area <= 0.0 { continue }
+        f.wet += 1
+        f.stains[i].age += dt
+        f.stains[i].r += (std.f32.sqrt(f.stains[i].area) - f.stains[i].r) * sat(dt * 12.0)
+    }
+}

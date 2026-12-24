@@ -1,0 +1,126 @@
+/// Hard parts use the same sockets, grips, and collision response as soft ones.
+namespace surgery
+
+fn hardware(mut m: Model, f: u32, c: u32) {
+    if f == FORM_BATTERY {
+        m.drum(math.Vec3.ZERO,0.43,1.39,c,ENAMEL)
+        m.drum(v(0.0,0.49,0.0),0.439,0.37,0xef8244,METAL)
+        m.drum(v(0.0,0.74,0.0),0.21,0.11,SILVER,METAL)
+        m.drum(v(0.0,-0.70,0.0),0.435,0.06,SILVER,METAL)
+        m.box(v(0.0,-0.05,0.441),v(0.41,0.13,0.045),PEARL,LED)
+        m.box(v(0.0,-0.05,0.445),v(0.13,0.41,0.045),PEARL,LED)
+    } else if f == FORM_GEAR || f == FORM_VALVE {
+        let q = rx(HALF_PI)
+        m.hoop(math.Vec3.ZERO,0.55,0.13,c,METAL,q,28)
+        m.drum(math.Vec3.ZERO,0.248,0.58,SILVER,METAL,q)
+        m.drum(v(0.0,0.0,0.30),0.153,0.172,BLACK,MATTE,q,6)
+        for j in 0..12u64 {
+            let a = j.to_f32()*TAU/12.0
+            if j%3 == 0 { m.rod(math.Vec3.ZERO,v(0.55*cosine(a),0.55*sine(a),0.0),0.097,c,METAL) }
+            if f == FORM_GEAR { m.box(v(0.69*cosine(a),0.69*sine(a),0.0),v(0.297,0.193,0.24),c,METAL,0.016,rz(a)) }
+        }
+    } else if f == FORM_CHIP {
+        m.box(math.Vec3.ZERO,v(1.3,1.3,0.20),c,ENAMEL,0.06)
+        m.box(v(0.0,0.0,0.169),v(0.72,0.72,0.18),NIGHT,ENAMEL,0.045)
+        m.cross(v(0.0,0.0,0.264),0.38,MINT,LED)
+        for j in 0..5u64 {
+            let x = j.to_f32()*0.25-0.5
+            m.box(v(x,0.0,0.0),v(0.11,1.63,0.1),AMBER,METAL)
+            m.box(v(0.0,x,0.0),v(1.63,0.11,0.1),AMBER,METAL)
+        }
+    } else if f == FORM_COIL {
+        m.drum(math.Vec3.ZERO,0.26,1.51,SILVER,METAL)
+        for i in 0..7u64 { m.hoop(v(0.0,-0.58+i.to_f32()*0.192,0.0),0.403,0.088,c,METAL) }
+    } else if f == FORM_CLOCK {
+        m.drum(math.Vec3.ZERO,0.68,0.48,c,ENAMEL,rx(HALF_PI),24)
+        m.drum(v(0.0,0.0,0.24),0.583,0.05,CREAM,ENAMEL,rx(HALF_PI),24)
+        for i in 0..12u64 {
+            let t = i.to_f32()*PI/6.0
+            m.box(v(0.46*sine(t),0.46*cosine(t),0.275),v(0.048,0.115,0.022),NIGHT,MATTE,0.0,rz(-t))
+        }
+        m.rod(v(0.0,0.0,0.29),v(0.22,0.21,0.29),0.047,BLACK)
+        m.rod(v(0.0,0.0,0.29),v(-0.27,0.28,0.29),0.036,BLACK)
+        for s in [-1.0f32,1.0] {
+            m.ball(v(0.48*s,0.62,0.0),v(0.33,0.169,0.24),c,METAL,rz(-s*0.6))
+            m.rod(v(0.26*s,-0.38,0.0),v(0.43*s,-0.82,0.0),0.057,SILVER,METAL)
+        }
+    }
+}
+
+fn household(mut m: Model, f: u32, c: u32) {
+    if f == FORM_DUCK {
+        m.ball(v(0.0,-0.22,0.0),v(0.79,0.51,0.57),c,ENAMEL,rz(-0.04),22)
+        m.ball(v(0.22,0.34,0.0),v(0.49,0.47,0.46),c,ENAMEL,math.Quat.IDENTITY,22)
+        m.ball(v(-0.57,-0.03,-0.02),v(0.39,0.25,0.31),c,ENAMEL,rz(-0.48))
+        for side in [-1.0f32,1.0] {
+            m.ball(v(0.43,0.46,0.392*side),math.Vec3.splat(0.090),BLACK,ENAMEL)
+            m.ball(v(0.45,0.49,0.46*side),math.Vec3.splat(0.023),PEARL,LED)
+            m.ball(v(-0.13,-0.22,0.45*side),v(0.47,0.246,0.133),0xffaf10,ENAMEL,rz(-0.26))
+        }
+        m.ball(v(0.72,0.247,0.0),v(0.282,0.099,0.265),0xfa5808,ENAMEL,rz(0.09))
+        m.ball(v(0.70,0.15,0.0),v(0.24,0.061,0.23),0xcf3905,ENAMEL,rz(-0.06))
+    } else if f == FORM_FORK {
+        m.box(v(0.0,-0.32,0.0),v(0.146,1.22,0.131),SILVER,METAL,0.044)
+        m.box(v(0.0,0.35,0.0),v(0.576,0.245,0.10),SILVER,METAL,0.04)
+        for j in 0..4u64 {
+            let x = -0.243+j.to_f32()*0.162
+            m.taper(v(x,0.41,0.0),v(x,0.97,0.082),0.061,0.019,SILVER,METAL)
+        }
+    } else if f == FORM_MUG {
+        m.drum(math.Vec3.ZERO,0.54,1.23,c,ENAMEL)
+        m.drum(v(0.0,0.62,0.0),0.458,0.02,0x472414,ENAMEL)
+        m.hoop(v(0.61,0.02,0.0),0.37,0.085,c,ENAMEL,rx(HALF_PI))
+        m.cross(v(0.0,-0.04,0.55),0.46,RED_INK,MATTE)
+    } else if f == FORM_KEY {
+        m.hoop(v(0.0,0.49,0.0),0.31,0.108,c,METAL,rx(HALF_PI))
+        m.box(v(0.0,-0.32,0.0),v(0.189,1.15,0.134),c,METAL,0.022)
+        for i in 0..3u64 {
+            m.box(v(0.13,-0.77+i.to_f32()*0.20,0.0),v(if i == 1 { 0.3 } else { 0.48 },0.119,0.13),c,METAL)
+        }
+    } else if f == FORM_TOASTER {
+        m.box(math.Vec3.ZERO,v(1.41,1.21,0.98),c,METAL,0.19)
+        for z in [-0.205f32,0.205] {
+            m.box(v(0.0,0.612,z),v(1.04,0.024,0.21),BLACK,MATTE,0.015)
+            m.box(v(0.0,0.662,z),v(0.80,0.16,0.14),0xbd7732,MATTE,0.056)
+        }
+        m.box(v(0.0,-0.561,0.0),v(1.45,0.171,1.022),NIGHT,ENAMEL,0.076)
+        m.drum(v(0.41,-0.162,0.49),0.165,0.109,NIGHT,ENAMEL,rx(HALF_PI))
+        m.box(v(0.73,0.18,0.0),v(0.20,0.12,0.37),RED_INK,ENAMEL,0.05)
+    } else if f == FORM_REMOTE {
+        m.box(math.Vec3.ZERO,v(0.73,1.9,0.246),c,ENAMEL,0.11)
+        for i in 0..15u64 {
+            let y = 0.70 - (i/3).to_f32()*0.33
+            let x = ((i%3).to_f32()-1.0)*0.205
+            m.drum(v(x,y,0.126),0.078,0.067,if i==0 { RED_INK } else { SILVER },MATTE,rx(HALF_PI),8)
+        }
+    } else if f == FORM_BULB {
+        m.ball(v(0.0,0.21,0.0),v(0.56,0.62,0.56),c,LED)
+        m.taper(v(0.0,-0.49,0.0),v(0.0,0.0,0.0),0.24,0.52,c,LED)
+        for i in 0..4u64 { m.hoop(v(0.0,-0.44-i.to_f32()*0.105,0.0),0.21,0.08,SILVER,METAL) }
+    }
+}
+
+fn prop(id: u32) -> bxr.geo.Mesh {
+    let m = model(14)
+    let k = kind(id)
+    let f = k.form
+    let c = k.color
+    hardware(mut m,f,c)
+    household(mut m,f,c)
+    if f == FORM_STONE {
+        m.append(bxr.geo.icosphere(0.82,1).flat_shaded(),math.Vec3.ZERO,v(0.96,0.78,0.91),rz(0.23),c,ENAMEL)
+    } else if f == FORM_SHARD {
+        m.taper(v(-0.19,-0.73,0.0),v(0.34,0.96,0.0),0.39,0.019,c,METAL,4)
+    } else if f == FORM_TOOTH {
+        m.box(v(0.0,0.36,0.0),v(1.16,0.88,0.90),c,ENAMEL,0.318)
+        for s in [-1.0f32,1.0] { m.taper(v(0.226*s,0.22,0.0),v(0.45*s,-0.91,0.10),0.28,0.05,c,ENAMEL) }
+    } else if f == FORM_FISH {
+        m.ball(v(0.084,0.0,0.0),v(0.701,0.472,0.30),c,ENAMEL)
+        m.taper(v(-0.52,0.0,0.0),v(-1.0,0.0,0.0),0.08,0.43,0xe13b18,ENAMEL,4)
+        m.ball(v(0.443,0.13,0.254),math.Vec3.splat(0.116),PEARL)
+        m.ball(v(0.462,0.13,0.334),math.Vec3.splat(0.079),BLACK,ENAMEL)
+        m.taper(v(0.0,0.29,0.0),v(-0.12,0.68,0.0),0.229,0.006,0xe65224,ENAMEL,4)
+    }
+    assert m.mesh.vertex_count() > 0
+    move m.mesh
+}

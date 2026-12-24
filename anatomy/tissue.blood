@@ -1,0 +1,119 @@
+/// A cut follows the knife. Each row has two independent lips coupled to its
+/// neighbours, with fasteners pulling the edges back together after treatment.
+namespace anatomy
+
+pub const ROWS: u64 = 25
+pub const LENGTH: f32 = 0.38
+pub const HALF: f32 = 0.19
+pub const EDGE: f32 = 0.201
+
+@derive(Copy)
+pub struct Lip {
+    pub x: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub weight: f32 = 0.0
+    pub dent: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Tissue {
+    pub cut: [f32; 25] = [0.0; 25]
+    pub seam: [f32; 25] = [0.0; 25]
+    pub fastened: [bool; 25] = [false; 25]
+    pub lips: [Lip; 50] = [Lip {}; 50]
+    pub spread: f32 = 0.0
+    pub closure: f32 = 0.0
+    pub dirty: bool = true
+    pub changing: bool = true
+    pub revision: u32 = 1
+}
+
+pub fn row_z(i: u64) -> f32 { (i.to_f32() / 24.0 - 0.5) * LENGTH }
+
+pub fn row_of(z: f32) -> u64 { (sat(z / LENGTH + 0.5) * 24.0 + 0.5).to_u64() }
+
+pub fn width(z: f32) -> f32 {
+    let t = std.f32.abs(z / HALF)
+    0.168 * std.f32.sqrt(sat(1.0 - t * t * t * t))
+}
+
+pub fn Tissue.open(mut t: Tissue, amount: f32 = 1.0) {
+    t.spread = amount
+    for i in 0..ROWS {
+        t.cut[i] = 1.0
+        t.lips[i].x = -width(row_z(i)) * amount
+        t.lips[i + ROWS].x = width(row_z(i)) * amount
+    }
+    t.changing = true
+}
+
+pub fn Tissue.fasten(mut t: Tissue, z: f32, radius: f32 = 0.049) {
+    for i in 0..ROWS {
+        if std.f32.abs(row_z(i) - z) <= radius { t.fastened[i] = true }
+    }
+    t.changing = true
+}
+
+/// Slice a capsule swept by the tip. Returns the length of newly separated tissue.
+pub fn Tissue.slice(mut t: Tissue, a: math.Vec3, b: math.Vec3, radius: f32) -> f32 {
+    let amount: f32 = 0.0
+    for i in 0..ROWS {
+        let z = row_z(i)
+        let dz = b.z - a.z
+        let u = if std.f32.abs(dz) < 0.00001 { 1.0 } else { sat((z - a.z) / dz) }
+        let p = a.add(b.sub(a).scale(u))
+        if std.f32.abs(p.z - z) > radius || std.f32.abs(p.x) > EDGE { continue }
+        if t.cut[i] < 0.5 || t.fastened[i] {
+            t.seam[i] = std.f32.clamp(p.x, -0.070, 0.070)
+            amount += LENGTH / ROWS.to_f32()
+        }
+        t.fastened[i] = false
+        t.cut[i] = 1.0
+        t.changing = true
+    }
+    amount
+}
+
+pub fn Tissue.press(mut t: Tissue, p: math.Vec3, force: f32) {
+    let i = row_of(p.z)
+    let k = if p.x < t.seam[i] { i } else { i + ROWS }
+    t.lips[k].weight = std.f32.clamp(force, 0.0, 1.0)
+    t.changing = true
+}
+
+pub fn Tissue.step(mut t: Tissue, dt: f32) {
+    if !t.changing { return }
+    let moving = false
+    for k in 0..50u64 {
+        let i = k % ROWS
+        let left = k < ROWS
+        let sign: f32 = if left { -1.0 } else { 1.0 }
+        let lip = t.lips[k]
+        let goal = if t.fastened[i] || t.cut[i] == 0.0 { 0.0 } else { (0.009 + t.spread * width(row_z(i))) * (1.0 - t.closure) }
+        let centre = t.seam[i] * (1.0 - t.spread * (1.0 - t.closure))
+        let target = centre + goal * sign
+        let near = if i > 0 { t.lips[k-1].x } else { lip.x }
+        let far = if i+1 < ROWS { t.lips[k+1].x } else { lip.x }
+        let acc = 280.0 * (target - lip.x) + 108.0 * (near + far - 2.0 * lip.x)
+        lip.speed = (lip.speed + dt * acc) / (1.0 + dt * 22.0)
+        lip.x = std.f32.clamp(lip.x + lip.speed * dt, -EDGE + 0.004, EDGE - 0.004)
+        lip.dent += (lip.weight - lip.dent) * sat(30.0 * dt)
+        lip.weight *= std.f32.max(0.0, 1.0 - 10.0 * dt)
+        if std.f32.abs(lip.speed) > 0.0005 || lip.dent > 0.001 { moving = true }
+        t.lips[k] = lip
+    }
+    t.dirty = true
+    t.revision += 1
+    t.changing = moving
+}
+
+/// Local position on one lip. u runs from the cut out to the drape.
+pub fn Tissue.surface(t: Tissue, right: bool, i: u64, u: f32) -> math.Vec3 {
+    let sign: f32 = if right { 1.0 } else { -1.0 }
+    let lip = t.lips[if right { i + ROWS } else { i }]
+    let x = lip.x * (1.0 - u) + sign * EDGE * u
+    let z = row_z(i)
+    let curl = t.cut[i] * (1.0 - u) * (1.0 - u) * (1.0 - t.closure)
+    let y = 0.049 - 1.20 * x * x - z * z * 0.29 + 0.012 * curl - 0.019 * lip.dent * (1.0 - u)
+    v(x, y, z)
+}

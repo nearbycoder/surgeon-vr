@@ -1,0 +1,187 @@
+namespace surgery
+
+/// Effects at the point of contact survive the action that caused them.
+pub fn Round.contact(mut r: Round, h: u32, a: u32, p: math.Vec3) {
+    let j = r.target.slot.to_u64()
+    let k = r.hands[h.to_u64()].tool
+    if a == OP_SEW || a == OP_CLOSE {
+        if r.stitches < 16 {
+            r.seams[r.stitches.to_u64()] = p
+            r.stitches += 1
+        }
+        r.skin.fasten(p.z, if a == OP_CLOSE { 0.060 } else { 0.045 })
+        r.fluid.burst(p,v(0.0,0.14,0.0),5,0.63)
+        r.stain(h,0.053)
+    } else if a == OP_TRACE || a == OP_SNIP || a == OP_TRIM || a == OP_SAW || a == OP_DRILL {
+        if a == OP_TRACE {
+            let last = if r.node > 0 { r.route.node(r.node-1) } else { p }
+            let _ = r.skin.slice(last,p,0.024)
+        } else {
+            r.parts[j].hit(p,0.036,v(0.45,-3.6,0.16))
+        }
+        let n: u32 = if a == OP_SAW { 21 } else if a == OP_TRIM { 8 } else { 12 }
+        r.stain(h,0.17)
+        r.fluid.burst(p,v(0.0,0.50,-0.03),n,if a == OP_SAW { 1.42 } else { 1.03 })
+        r.fluid.mark(p.sub(v(0.0,0.027,0.0)),0.029,anatomy.CAVITY)
+    } else if a == OP_SPREAD {
+        r.skin.spread = (r.node+1).to_f32()/r.route.count.to_f32()
+        r.skin.changing = true
+        r.fluid.burst(p,v(0.0,0.24,0.0),10,0.86)
+    } else if a == OP_PLUNGE || a == OP_STAPLE || a == OP_LASER {
+        r.parts[j].hit(p,0.0,v(0.19,-3.6,0.0))
+        if a == OP_PLUNGE {
+            r.fluid.burst(p,v(0.0,0.53,0.0),29,1.25)
+            r.stain(h,0.23)
+        }
+    } else if a == OP_FLUSH {
+        let _ = r.fluid.vacuum(p,0.38,0.108)
+        r.monitor.leak *= 0.72
+    }
+    let i = h.to_u64()
+    if r.hands[i].delay <= 0.0 || clicking(a) {
+        r.cue(k,p,h,0.84)
+        r.hands[i].delay = if a == OP_SCAN || a == OP_SCOPE { 0.42 } else { 0.124 }
+    }
+    r.hands[i].jaw = 1.0
+    r.node += 1
+    r.meter = 0.0
+    if r.node >= r.route.count { r.finish_step(h) }
+}
+
+pub fn Round.charge(mut r: Round, h: u32, elapsed: f32, at: bool, released: bool) {
+    if r.charging != NONE && r.charging != h { return }
+    if r.charging == NONE && !at { return }
+    if r.charging == NONE {
+        r.charging = h
+        r.cue(OP_PULSE, r.guide(),h,0.83)
+    }
+    r.meter = (elapsed * 0.72) % 1.0
+    if released {
+        if at && r.meter >= 0.47 && r.meter <= 0.84 {
+            r.cue(SFX_CRACK, r.guide(), h)
+            r.finish_step(h)
+        } else {
+            r.monitor.shocked = 0.28
+            r.monitor.error(1.8)
+            r.cue(SFX_FAULT,r.guide(),h)
+            r.tell(4)
+        }
+        r.meter = 0.0
+        r.charging = NONE
+    }
+}
+
+pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool {
+    let i = h.to_u64()
+    let hand = r.hands[i]
+    if !accepts(r.target, hand.tool, r.opt) { return false }
+    let field = r.monitor.incident
+    if field == 2 || field == 3 || (field == 4 && hand.tool == OP_IMPLANT) {
+        if down { r.tell(7) }
+        if up { r.cancel_grab(h) }
+        return true
+    }
+    if hand.cargo != NONE {
+        if up { r.drop(h) }
+        return true
+    }
+    let a = r.target.action
+    let p = hand.tip
+    let goal = r.guide()
+    let tol = tolerance(a,r.opt)
+    let at = near(p,goal,tol) || near(hand.pointer.pos,goal,tol*0.94)
+    if carrying(a) {
+        if r.path_owner != NONE && r.path_owner != h { return true }
+        if !up && at {
+            let from = if a == OP_GRAFT || a == OP_IMPLANT { DONOR_SLOT.to_u32() } else { r.target.slot }
+            r.take(h,from,true)
+            if r.hands[i].cargo == NONE { r.tell(2) }
+        } else if down && !at { r.tell(1) }
+        return true
+    }
+    if a == OP_PULSE {
+        if !at && down { r.tell(1) }
+        if !at && r.charging == NONE { r.hands[i].time = 0.0 }
+        r.charge(h,r.hands[i].time,at,up)
+        return true
+    }
+    if a == OP_DRILL || a == OP_DRAIN {
+        if !up && at && hand.cool <= 0.0 {
+            if a == OP_DRILL {
+                let cold = r.opt.perk(3) > 0.0
+                r.hands[i].heat += dt * (if cold { 0.56 } else { 0.97 })
+                if r.hands[i].heat > 1.0 {
+                    r.hands[i].cool = 0.86
+                    r.monitor.error(1.0)
+                    r.tell(3)
+                    return true
+                }
+                r.parts[r.target.slot.to_u64()].hit(p,0.0,v(0.34,-0.75,0.0))
+            }
+            if hand.delay <= 0.0 {
+                r.cue(hand.tool,p,h,0.72)
+                r.hands[i].delay = 0.48
+            }
+            let speed: f32 = if a == OP_DRILL { 1.54 } else { 1.12 }
+            r.meter += dt * speed * (1.0 + r.opt.perk(2)*0.1)
+            if r.meter >= 1.0 { r.contact(h,a,goal) }
+        } else if down && !at { r.tell(1) }
+        return true
+    }
+    if clicking(a) {
+        if down && at { r.contact(h,a,goal) } else if down { r.tell(1) }
+        return true
+    }
+    if !tracing(a) { return false }
+    if r.path_owner != NONE && r.path_owner != h { return true }
+    // On the first point a sweep from the tool rack must not count as a cut.
+    // Later, test the segment as well as the tip so a quick stroke can't skip rings.
+    let old = if down { hand.pointer.pos } else { hand.previous }
+    let current = hand.pointer.pos
+    let start = r.stage_id
+    let can_sweep = !down && (hand.latched || r.node > 0) && std.f32.abs(p.y - goal.y) < 0.135
+    let met = can_sweep && anatomy.distance(goal,old,current) < tol * 0.86
+    if at || met {
+        r.hands[i].latched = true
+        r.path_owner = h
+        r.contact(h,a,goal)
+        if start == r.stage_id && can_sweep && a != OP_SAW {
+            // Consume coalesced pointer moves in order, never backwards round a bend.
+            let axis = flat(current.sub(old))
+            let prev = flat(goal.sub(old)).dot(axis)
+            for _ in 0..10u64 {
+                let next = r.guide()
+                let along = flat(next.sub(old)).dot(axis)
+                if along <= prev || anatomy.distance(next,old,current) >= tol*0.86 { break }
+                r.contact(h,a,next)
+                if r.stage_id != start { break }
+                prev = along
+            }
+        }
+    } else if down { r.tell(1) }
+    if up {
+        r.hands[i].latched = false
+        r.path_owner = NONE
+    }
+    true
+}
+
+pub fn Round.vacuum(mut r: Round, h: u32, dt: f32) {
+    let hand = r.hands[h.to_u64()]
+    let p = hand.tip
+    let take = r.fluid.vacuum(p,dt,0.096)
+    r.reservoir = sat(r.reservoir + take * 8.0)
+    if gap(p,r.location) < 0.14 { r.monitor.leak = std.f32.max(0.0,r.monitor.leak-dt*0.68) }
+    if r.monitor.incident == 7 && hand.time > 0.54 { r.monitor.resolve(); r.tell(8) }
+    if hand.delay <= 0.0 {
+        r.cue(OP_DRAIN,p,h,0.67)
+        r.hands[h.to_u64()].delay = 0.94
+    }
+    // Run a dirty instrument under the nozzle.
+    let other: u64 = if h == 0 { 1 } else { 0 }
+    if gap(r.hands[other].tip,p) < 0.12 {
+        r.hands[other].stain = std.f32.max(0.0,r.hands[other].stain - dt)
+        let index = r.hands[other].tool.to_u64()
+        r.stains[index] = std.f32.max(0.0,r.stains[index] - 2.0*dt)
+    }
+}

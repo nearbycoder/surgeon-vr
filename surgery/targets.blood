@@ -1,0 +1,116 @@
+/// Gesture paths exist in table coordinates. Pointers, pinches and tracked tools
+/// all traverse these paths. The guide is a view of the collision geometry.
+namespace surgery
+
+@derive(Copy)
+pub struct Path {
+    pub p: [math.Vec3; 12] = [math.Vec3.ZERO; 12]
+    pub count: u32 = 0
+}
+
+pub fn Path.add(mut path: Path, p: math.Vec3) {
+    path.p[path.count.to_u64()] = p
+    path.count += 1
+}
+
+pub fn Path.node(path: Path, i: u32) -> math.Vec3 {
+    if path.count == 0 { return math.Vec3.ZERO }
+    path.p[std.num.min(i,path.count-1).to_u64()]
+}
+
+pub fn Path.line(mut path: Path, a: math.Vec3, b: math.Vec3, n: u32) {
+    for k in 0..n {
+        let u = k.to_f32() / (n-1).to_f32()
+        path.add(a.add(b.sub(a).scale(u)))
+    }
+}
+
+pub fn carrying(action: u32) -> bool {
+    action == OP_LIFT || action == OP_GRAFT || action == OP_IMPLANT || action == OP_SET
+}
+
+pub fn tracing(action: u32) -> bool {
+    action == OP_TRACE || action == OP_SPREAD || action == OP_SAW || action == OP_SEW || action == OP_SCAN || action == OP_SCOPE || action == OP_LASER || action == OP_PLUNGE || action == OP_FLUSH || action == OP_TRIM
+}
+
+pub fn clicking(action: u32) -> bool {
+    action == OP_SNIP || action == OP_STAPLE || action == OP_CLOSE
+}
+
+pub fn closing(action: u32) -> bool { action == OP_SEW || action == OP_CLOSE }
+
+pub fn path_for(step: Step, at: math.Vec3, opt: Options, covered: bool) -> Path {
+    let path = Path {}
+    let p = at
+    p.y = if covered { 0.067 } else { 0.054 }
+    let a = step.action
+    let reverse: f32 = if opt.left { -1.0 } else { 1.0 }
+    if a == OP_TRACE {
+        path.line(v(0.0,0.065,-0.156), v(0.0,0.065,0.156), 7)
+    } else if a == OP_SPREAD {
+        path.line(v(0.0,0.065,0.0),v(0.158 * reverse,0.045,0.0),4)
+    } else if a == OP_SNIP {
+        path.add(p.add(v(-0.039,0.0,-0.019)))
+        path.add(p.add(v(0.039,0.0,0.019)))
+    } else if a == OP_STAPLE || a == OP_DRILL {
+        path.add(p.add(v(-0.034,0.0,-0.024)))
+        if a == OP_STAPLE { path.add(p) }
+        path.add(p.add(v(0.034,0.0,0.024)))
+    } else if a == OP_SAW {
+        for i in 0..5u32 {
+            let dir: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+            path.add(p.add(v(0.055 * dir, 0.0, i.to_f32()*0.004 - 0.008)))
+        }
+    } else if a == OP_SEW || a == OP_CLOSE {
+        let n: u32 = if a == OP_CLOSE { 4 } else if opt.perk(10) > 0.0 { 5 } else { 7 }
+        for i in 0..n {
+            let sign: f32 = if i % 2 == 0 { -reverse } else { reverse }
+            let x: f32 = if a == OP_CLOSE { 0.0 } else { 0.043 * sign }
+            path.add(v(x,0.069,-0.143 + i.to_f32()*0.286/(n-1).to_f32()))
+        }
+    } else if a == OP_SCAN {
+        path.line(p.sub(v(0.075,0.0,0.0)),p.add(v(0.075,0.0,0.0)),5)
+    } else if a == OP_SCOPE {
+        for i in 0..7u64 {
+            let f = i.to_f32()/6.0
+            path.add(p.add(v(0.041 * std.f32.sin(f*6.283),0.0,(f-0.5)*0.15)))
+        }
+    } else if a == OP_LASER || a == OP_TRIM {
+        for i in 0..8u64 {
+            let t = std.f32.PI * (1.80 * i.to_f32()/7.0 + 0.56)
+            path.add(p.add(v(0.053*std.f32.cos(t),0.0,0.053*std.f32.sin(t))))
+        }
+    } else if a == OP_PLUNGE {
+        let direction: f32 = if p.z > 0.055 { -1.0 } else { 1.0 }
+        path.line(p, p.add(v(0.0,0.033,0.124 * direction)),3)
+    } else if a == OP_FLUSH {
+        path.add(v(-0.108,0.051,-0.097))
+        path.add(v(0.084,0.051,-0.025))
+        path.add(v(-0.073,0.051,0.070))
+        path.add(v(0.108,0.051,0.117))
+    } else if a == OP_LIFT {
+        path.add(p)
+        path.add(RED.add(v(0.0,0.028,0.0)))
+    } else if a == OP_GRAFT || a == OP_IMPLANT {
+        path.add(BLUE.add(v(0.0,0.034,0.0)))
+        path.add(p)
+    } else if a == OP_SET {
+        path.add(p.add(v(if p.x > 0.02 { -0.082 } else { 0.082 },0.0,0.047)))
+        path.add(p)
+    } else { path.add(p) }
+    path
+}
+
+pub fn tolerance(action: u32, opt: Options) -> f32 {
+    let base: f32 = if carrying(action) { 0.055 } else if action == OP_LASER || action == OP_TRIM { 0.021 } else if action == OP_SNIP || action == OP_STAPLE { 0.027 } else if action == OP_DRAIN || action == OP_PULSE { 0.052 } else { 0.032 }
+    base * opt.precision * (1.0 + opt.perk(0)*0.078)
+}
+
+pub fn accepts(s: Step, tool: u32, opt: Options) -> bool {
+    if tool == tool_for(s.action) { return true }
+    if tool == OP_LASER && opt.perk(4) > 0.0 && (s.action == OP_TRACE || s.action == OP_SNIP || s.action == OP_TRIM) { return true }
+    if tool == OP_IMPLANT && (s.action == OP_LIFT || s.action == OP_SET || (s.action == OP_GRAFT && opt.perk(13) > 0.0)) { return true }
+    // An ungainly backup for a missed set of forceps.
+    if tool == OP_PLUNGE && s.action == OP_LIFT && kind(s.item).mass < 0.11 { return true }
+    false
+}

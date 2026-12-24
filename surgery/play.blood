@@ -1,0 +1,251 @@
+namespace surgery
+
+pub fn Round.sandbox_command(mut r: Round, action: u32, item: u32) {
+    if r.opt.mode != SANDBOX { return }
+    if action == 1 && item < PART_COUNT {
+        for h in 0..2u32 { if r.hands[h.to_u64()].cargo == DONOR_SLOT.to_u32() { r.cancel_grab(h) } }
+        r.stock(item)
+    } else if action == 2 {
+        r.fluid.clear()
+        r.stains = [0.0;24]
+        for h in 0..2u64 { r.hands[h].stain = 0.0 }
+    } else if action == 3 {
+        r.skin = anatomy.Tissue {}
+        r.stitches = 0
+    } else if action == 4 {
+        r.skin = anatomy.Tissue {}
+        r.skin.open()
+        r.stitches = 0
+    } else if action == 5 && item > 0 && item < INCIDENT_COUNT {
+        r.monitor.incite(item,r.opt)
+    } else if action == 6 {
+        r.monitor = Monitor.new(r.chart,r.opt,mut r.dice)
+        r.monitor.blood = 100.0
+    }
+}
+
+pub fn Round.explore(mut r: Round, h: u32, dt: f32, down: bool, up: bool) {
+    let i = h.to_u64()
+    let hand = r.hands[i]
+    let tool = hand.tool
+    let p = hand.tip
+    let sandbox = r.opt.mode == SANDBOX
+    if hand.cargo != NONE {
+        if up { r.drop(h) }
+        return
+    }
+    if up || tool == OP_DRAIN { return }
+    let inside = std.f32.abs(p.x) < 0.208 && std.f32.abs(p.z) < 0.213 && std.f32.abs(p.y) < 0.161
+    if !sandbox && down { r.tell(5) }
+    if sandbox && inside { r.location = p }
+    let j = r.pick(p)
+    if (tool == OP_LIFT || tool == OP_IMPLANT || tool == OP_PLUNGE) && j != NONE {
+        if !sandbox && (j == DONOR_SLOT.to_u32() || j == r.target.slot) { return }
+        if r.skin.spread > 0.42 || j >= 9 { r.take(h,j,false) }
+        return
+    }
+    if !inside { return }
+    if (tool == OP_TRACE || tool == OP_SAW || tool == OP_SNIP) && r.skin.spread < 0.7 {
+        let length = r.skin.slice(if down { p } else { hand.previous },p,0.022)
+        if length > 0.0 {
+            r.fluid.burst(p,v(0.0,0.20,0.0),7,0.96)
+            if sandbox { r.skin.spread = 0.38 }
+        }
+    }
+    if tool == OP_SPREAD {
+        if sandbox {
+            r.skin.spread = sat(std.f32.abs(p.x)*7.1)
+            r.skin.closure = 0.0
+            r.skin.changing = true
+        }
+        if j != NONE { r.parts[j.to_u64()].vel = flat(p.sub(r.parts[j.to_u64()].pos)).scale(12.0) }
+    }
+    if hand.delay > 0.0 { return }
+    let z = j.to_u64()
+    r.cue(tool,p,h)
+    r.hands[i].delay = if tool == OP_SAW || tool == OP_TRACE || tool == OP_LASER { 0.12 } else { 0.32 }
+    r.hands[i].jaw = 1.0
+    if tool == OP_SCAN || tool == OP_SCOPE {
+        r.selection = j
+        if j != NONE { r.tell(11) }
+        return
+    }
+    if tool == OP_SEW || tool == OP_STAPLE {
+        if sandbox {
+            r.skin.fasten(p.z)
+            r.clips = tool == OP_STAPLE
+            if r.stitches == 16 { r.stitches = 0 }
+            r.seams[r.stitches.to_u64()] = p
+            r.stitches += 1
+        }
+        if j < 9 {
+            r.joined[z] = true
+            r.parts[z].health = std.f32.min(1.0, r.parts[z].health+0.36)
+        }
+        r.monitor.leak *= 0.76
+        return
+    }
+    if tool == OP_PULSE {
+        r.monitor.shocked = 0.36
+        if j != NONE {
+            r.parts[z].vel.y += 0.93
+            r.parts[z].cage.poke(math.Vec3.Y,v(0.0,5.0,0.0))
+        }
+        if !sandbox { r.monitor.error(2.2) }
+        return
+    }
+    if tool == OP_LASER {
+        if j < 9 {
+            r.sealed[z] = true
+            r.parts[z].hit(p,0.075,v(0.2,-1.4,0.21))
+        }
+        r.monitor.leak = std.f32.max(0.0,r.monitor.leak-0.26)
+        return
+    }
+    if tool != OP_SNIP && tool != OP_TRACE && tool != OP_SAW && tool != OP_DRILL { return }
+    let factor: f32 = if tool == OP_SAW { 1.95 } else if tool == OP_DRILL { 1.38 } else { 1.0 }
+    if j != NONE {
+        let part = r.parts[z]
+        r.parts[z].hit(p,0.23*factor,v(0.38,-4.0,0.12))
+        if j < 9 {
+            if tool == OP_SAW { r.broken[z] = true }
+            if tool == OP_DRILL { r.drilled[z] = true }
+            if tool == OP_SNIP { r.detached[z] = true }
+        }
+        if sandbox && part.health <= 0.28 && part.status != anatomy.LOOSE && z != DONOR_SLOT {
+            let chunk = r.loose_slot()
+            r.parts[chunk] = r.parts[z]
+            r.parts[chunk].size = part.size.scale(0.89)
+            r.parts[chunk].scar = part.scar.scale(-1.0)
+            r.parts[chunk].release(anatomy.LOOSE, v(-0.45,1.56,-0.24))
+            r.parts[z].release(anatomy.LOOSE,v(0.58,1.42,0.33))
+            r.cue(SFX_CRACK,p,h)
+        }
+    }
+    r.fluid.burst(p,v(0.0,0.49,0.0),(17.0*factor).to_u32(),1.19*factor)
+    r.fluid.mark(v(p.x,0.029,p.z),0.045,anatomy.CAVITY)
+    r.stain(h,0.28)
+    r.monitor.error(1.8*factor)
+}
+
+pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
+    let i = h.to_u64()
+    let hand = r.hands[i]
+    let blocked = hand.waiting
+    let down = x.held && !hand.pointer.held
+    let up = !x.held && hand.pointer.held
+    let p = if x.active { x } else { Pointer { pos: hand.tip, rot: hand.rot } }
+    hand.previous = hand.pointer.pos
+    hand.pointer = p
+    hand.delay = std.f32.max(0.0,hand.delay-dt)
+    hand.cool = std.f32.max(0.0,hand.cool-dt)
+    hand.jaw = std.f32.max(0.0,hand.jaw - 5.5 * dt)
+    if !p.held || hand.cool > 0.0 {
+        hand.heat = std.f32.max(0.0,hand.heat - dt * (1.45+r.opt.perk(3)))
+    }
+    hand.time = if p.held { hand.time + dt } else if up { hand.time } else { 0.0 }
+    if !p.held { hand.waiting = false }
+    let tool = instrument(hand.tool)
+    let rate = (38.0 + r.opt.perk(2)*5.0) / (1.0 + tool.kg * 2.8)
+    if !x.active || down || hand.grace <= 0.0 {
+        hand.tip = p.pos
+        hand.vel = math.Vec3.ZERO
+        hand.rot = p.rot
+    } else {
+        let last = hand.tip
+        let blend = 1.0 - std.f32.exp(-rate * dt)
+        hand.tip = last.add(p.pos.sub(last).scale(blend))
+        hand.rot = hand.rot.slerp(p.rot,blend)
+        hand.vel = anatomy.bounded(hand.tip.sub(last).scale(1.0/std.f32.max(dt,0.001)),4.0)
+    }
+    hand.pressure += (if p.held { p.strength } else { 0.0 } - hand.pressure) * sat(dt*21.0)
+    hand.grace = if x.active { 0.18 } else { std.f32.max(0.0,hand.grace - dt) }
+    r.hands[i] = hand
+    if !x.active {
+        if hand.grace <= 0.0 {
+            r.cancel_grab(h)
+            if r.path_owner == h { r.path_owner = NONE }
+            if r.charging == h { r.charging = NONE; r.meter = 0.0 }
+        }
+        return
+    }
+    if blocked || (!x.held && !up) { return }
+    if down || p.held { r.started = true }
+    if down && hand.delay <= 0.0 && hand.tool != OP_PULSE && hand.tool != OP_DRAIN {
+        r.cue(hand.tool,hand.tip,h,0.67)
+        r.hands[i].delay = 0.17
+    }
+    if p.held && hand.tool == OP_DRAIN { r.vacuum(h,dt) }
+    if p.held && std.f32.abs(p.pos.x) < 0.19 && std.f32.abs(p.pos.z) < 0.19 && std.f32.abs(p.pos.y) < 0.13 {
+        r.skin.press(p.pos,p.strength)
+    }
+    if up && hand.cargo != NONE { r.drop(h); return }
+    if r.opt.mode != SANDBOX && r.guided(h,dt,down,up) { return }
+    r.explore(h,dt,down,up)
+}
+
+/// Fixed substeps keep springs and fluid impulses stable under variable refresh.
+pub fn Round.physics(mut r: Round, dt: f32) {
+    let gravity: f32 = if r.opt.mode == CHAOS { 2.7 } else { 8.9 }
+    let incident = r.monitor.incident
+    for j in 0..r.parts.len() {
+        if !r.parts[j].live() { continue }
+        let toward = r.parts[j].home
+        let facing = math.Quat.IDENTITY
+        if r.parts[j].status == anatomy.GRIPPED {
+            let hand = if r.hands[1].cargo == j.to_u32() { r.hands[1] } else { r.hands[0] }
+            toward = hand.tip
+            if !hand.pointer.direct { toward.y = 0.133 }
+            facing = hand.rot
+        } else if incident == 5 || incident == 9 || incident == 10 || (r.opt.mode == CHAOS && j < 9) {
+            let wave = r.clock * 5.0 + j.to_f32() * 2.0
+            let force: f32 = if incident == 9 { 0.24 } else { 0.069 }
+            r.parts[j].vel.y += (1.0 + std.f32.sin(wave)) * force * 270.0 * dt
+            r.parts[j].vel.x += std.f32.cos(wave)*9.0*dt
+        }
+        r.parts[j].step(dt,toward,facing,gravity)
+    }
+    anatomy.separate(mut r.parts)
+    r.skin.step(dt)
+    r.fluid.step(dt,gravity)
+}
+
+pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
+    let dt = std.f32.clamp(delta,0.0,0.08)
+    if dt <= 0.0 || r.paused { return }
+    r.clock += dt
+    if r.monitor.result == RUNNING {
+        if r.ttl > 0.0 { r.ttl -= dt } else { r.message = 0 }
+        let first = r.stage_id
+        r.input(0,points[0],dt)
+        if r.stage_id == first && r.monitor.result == RUNNING { r.input(1,points[1],dt) }
+        let previous = r.monitor.events
+        // The first career chart waits for the first touch. Timed modes never do.
+        if r.started || r.opt.mode != CAREER || r.opt.id != 0 {
+            r.monitor.step(dt,r.opt,r.skin.spread*(1.0-r.skin.closure),mut r.dice)
+        }
+        if r.monitor.events != previous {
+            r.cue(if r.monitor.incident == 9 { SFX_GHOST } else { SFX_ALARM },v(0.3,0.4,-0.42))
+        }
+        if r.monitor.result > RECOVERED { r.cue(SFX_FAIL,r.location) }
+        if r.monitor.beat && r.monitor.result == RUNNING {
+            r.cue(SFX_BEEP,v(0.38,0.34,-0.39),NONE,0.40)
+            r.cue(SFX_HEART,r.location,NONE,0.32)
+        }
+        if r.monitor.leak > 0.02 && r.opt.gore > 0.0 {
+            r.drip += dt * r.monitor.leak * 14.0
+            if r.drip >= 1.0 {
+                r.drip -= 1.0
+                let d = r.fluid.dice.signed()*0.3
+                let p = r.location.add(v(0.0,0.043,0.0))
+                r.fluid.burst(p,v(d,0.34,-0.1),2,0.67 + 0.44*r.monitor.leak)
+            }
+        }
+    }
+    r.debt += dt
+    let fixed: f32 = 1.0/120.0
+    while r.debt >= fixed {
+        r.physics(fixed)
+        r.debt -= fixed
+    }
+}

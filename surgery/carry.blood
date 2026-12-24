@@ -1,0 +1,166 @@
+namespace surgery
+
+/// Choose the nearest visible component, preferring centres to broad silhouettes.
+pub fn Round.pick(r: Round, p: math.Vec3) -> u32 {
+    let best: f32 = 0.082
+    let which = NONE
+    for i in 0..r.parts.len() {
+        let part = r.parts[i]
+        if !part.live() || part.status == anatomy.GRIPPED { continue }
+        let d = gap(p,part.pos)
+        if d < best && d <= part.radius*1.28 + 0.012 && std.f32.abs(p.y-part.pos.y) < 0.20 {
+            best = d
+            which = i.to_u32()
+        }
+    }
+    which
+}
+
+pub fn Round.take(mut r: Round, h: u32, slot: u32, guided: bool) {
+    let i = h.to_u64()
+    let j = slot.to_u64()
+    if j >= r.parts.len() || !r.parts[j].live() || r.parts[j].status == anatomy.GRIPPED { return }
+    r.hands[i].cargo = slot
+    r.hands[i].job = guided
+    r.hands[i].latched = true
+    r.parts[j].grip()
+    let p = r.parts[j].pos
+    if j != DONOR_SLOT {
+        r.fluid.burst(p,v(0.0,0.42,0.0),16,0.98)
+        r.stain(h,0.47)
+        if !guided { r.monitor.hurt(0.92) }
+        r.cue(SFX_SPLAT,p,h,0.62)
+    }
+    if guided { r.node = 1; r.path_owner = h }
+}
+
+pub fn Round.cancel_grab(mut r: Round, hand: u32) {
+    let i = hand.to_u64()
+    let j = r.hands[i].cargo.to_u64()
+    if j >= r.parts.len() { return }
+    let original = r.parts[j].origin
+    r.parts[j].release(original,math.Vec3.ZERO)
+    r.parts[j].pos = r.parts[j].home
+    r.hands[i].cargo = NONE
+    r.hands[i].latched = false
+    if r.hands[i].job { r.node = 0; r.path_owner = NONE }
+    r.hands[i].job = false
+}
+
+pub fn Round.choose(mut r: Round, hand: u32, tool: u32) {
+    if hand >= 2 || tool >= TOOL_COUNT || r.hands[hand.to_u64()].tool == tool { return }
+    r.cancel_grab(hand)
+    let i = hand.to_u64()
+    if r.charging == hand { r.charging = NONE; r.meter = 0.0 }
+    if r.path_owner == hand { r.path_owner = NONE }
+    r.hands[i].tool = tool
+    r.hands[i].time = 0.0
+    r.hands[i].delay = 0.0
+    r.hands[i].waiting = r.hands[i].pointer.held
+    r.hands[i].latched = false
+    r.cue(SFX_PAN, r.hands[i].tip, hand, 0.38)
+}
+
+pub fn Round.loose_slot(r: Round) -> u64 {
+    for i in FREE_SLOT..r.parts.len() {
+        if !r.parts[i].live() && r.parts[i].status != anatomy.GRIPPED { return i }
+    }
+    for i in FREE_SLOT..r.parts.len() { if r.parts[i].status != anatomy.GRIPPED { return i } }
+    FREE_SLOT
+}
+
+pub fn Round.eject(mut r: Round, slot: u64, p: math.Vec3, vel: math.Vec3) {
+    let k = r.loose_slot()
+    r.parts[k] = r.parts[slot]
+    r.parts[k].pos = p
+    r.parts[k].home = p
+    r.parts[k].release(anatomy.LOOSE,vel)
+    r.parts[slot].status = anatomy.REMOVED
+    r.removed += 1
+}
+
+pub fn Round.transplant(mut r: Round, from: u64, dest: u64) {
+    let refuse = r.parts[dest].live() && from != dest
+    let home = socket(dest.to_u32(),r.chart,r.width)
+    if refuse { r.eject(dest, RED,v(0.17,0.42,-0.21)) }
+    let part = r.parts[from]
+    part.home = home
+    part.rest = math.Quat.IDENTITY
+    part.release(anatomy.FITTED,math.Vec3.ZERO)
+    part.vel.y = 0.36
+    r.parts[from].status = anatomy.REMOVED
+    r.parts[dest] = part
+    r.broken[dest] = false
+    r.detached[dest] = false
+    r.joined[dest] = false
+    r.drilled[dest] = false
+    r.sealed[dest] = false
+    if from == DONOR_SLOT && r.opt.mode == SANDBOX { r.stock(r.free) }
+}
+
+/// The trigger is released at the hand position. A heavy object can still be
+/// catching up. Accept a drop if the tip or the object's centre is in the pan.
+pub fn Round.drop(mut r: Round, h: u32) {
+    let i = h.to_u64()
+    let hand = r.hands[i]
+    let j = hand.cargo.to_u64()
+    if j >= r.parts.len() { return }
+    let p = hand.pointer.pos
+    let guided = hand.job
+    let pan = std.f32.abs(p.x - RED.x) < 0.118 && std.f32.abs(p.z) < 0.225
+    let landed = gap(r.parts[j].pos, RED) < 0.088
+    if guided {
+        let at = r.route.node(1)
+        let inside = if r.target.action == OP_LIFT { pan || landed } else {
+            gap(p,at) <= 0.062 * r.opt.precision || gap(r.parts[j].pos,at) < 0.05
+        }
+        if !inside {
+            r.cancel_grab(h)
+            r.tell(2)
+            return
+        }
+        if r.target.action == OP_LIFT {
+            r.eject(j,RED.add(v(0.0,0.034,0.0)),v(0.031,0.21,r.fluid.dice.signed()*0.3))
+            r.fluid.mark(RED.sub(v(0.0,0.045,0.0)),0.077,anatomy.PAN)
+            r.monitor.leak += 0.38
+        } else {
+            r.transplant(j,r.target.slot.to_u64())
+            r.fluid.burst(at,v(0.0,0.26,-0.05),10,0.79)
+        }
+        r.hands[i].cargo = NONE
+        r.hands[i].job = false
+        r.hands[i].latched = false
+        r.cue(SFX_PAN,at,h)
+        r.finish_step(h)
+        return
+    }
+    if r.opt.mode == SANDBOX {
+        let dest = NONE
+        let best: f32 = 0.066
+        for k in 0..9u64 {
+            if k != j && r.parts[k].status == anatomy.GRIPPED { continue }
+            let d = gap(p, socket(k.to_u32(), r.chart, r.width))
+            if d < best { best = d; dest = k.to_u32() }
+        }
+        if pan {
+            r.parts[j].status = anatomy.REMOVED
+            r.removed += 1
+            if j == DONOR_SLOT { r.stock(r.free) }
+        } else if dest != NONE {
+            r.transplant(j,dest.to_u64())
+            r.tell(12)
+        } else if j == DONOR_SLOT {
+            r.eject(j,p,hand.vel)
+            r.stock(r.free)
+        } else { r.parts[j].release(anatomy.LOOSE,hand.vel) }
+    } else {
+        // A non-objective part can be lifted for inspection or to expose the organ below.
+        let original = r.parts[j].origin
+        r.parts[j].release(original,hand.vel)
+        if original != anatomy.LOOSE { r.parts[j].vel = anatomy.bounded(hand.vel,0.48) }
+    }
+    r.cue(SFX_DROP,p,h,0.6)
+    r.hands[i].cargo = NONE
+    r.hands[i].job = false
+    r.hands[i].latched = false
+}

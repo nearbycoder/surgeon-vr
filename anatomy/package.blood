@@ -1,0 +1,7 @@
+Package {
+    name: "anatomy"
+    deps: [
+        Dep { name: "math", source: .Blood }
+    ]
+    caps: []
+}
