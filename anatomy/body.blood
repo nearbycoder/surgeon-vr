@@ -154,9 +154,35 @@ pub fn Part.step(mut p: Part, dt: f32, destination: math.Vec3, rotation: math.Qu
         let acc = destination.sub(p.pos).scale(k)
         p.vel = bounded(p.vel.add(acc.scale(dt)).scale(1.0 / (1.0 + dt * 1.68 * std.f32.sqrt(k))), 4.0)
         p.rot = p.rot.slerp(rotation.mul(p.rest), sat(dt * 14.0))
+        if p.softness > 0.0 {
+            // Opposed fingers sustain compression. The far pole trails changes
+            // of direction even after the initial pinch impulse has settled.
+            let load = dt * (13.0 + 7.0*p.softness)
+            p.cage.poke(math.Vec3.X,v(-load,0.0,0.0))
+            p.cage.poke(v(-1.0,0.0,0.0),v(load,0.0,0.0))
+            let trailing = p.rot.conjugate().mul_vec3(bounded(acc,16.0)).scale(-dt*1.8*p.softness)
+            p.cage.poke(v(0.0,-1.0,0.0),trailing)
+        }
     } else if p.status == LOOSE {
         p.vel.y -= gravity * dt
-        let level = if std.f32.abs(p.pos.x) < 0.47 && std.f32.abs(p.pos.z) < 0.73 { -0.108 } else { -0.90 }
+        let (surface,y) = receiver(p.pos.x,p.pos.z)
+        let level = if surface == CAVITY { -0.045 } else { y }
+        // Raised pan rims contain low, slow scraps. A vigorous throw can clear them.
+        if surface == PAN && p.pos.y < 0.002 {
+            let side: f32 = if p.pos.x < 0.0 { -1.0 } else { 1.0 }
+            let x = side*p.pos.x
+            let lo = 0.274+p.radius*0.59
+            let hi = 0.464-p.radius*0.59
+            let end = 0.243-p.radius*0.59
+            if x < lo || x > hi {
+                p.pos.x = side*std.f32.clamp(x,lo,hi)
+                p.vel.x *= -0.36
+            }
+            if std.f32.abs(p.pos.z) > end {
+                p.pos.z = std.f32.clamp(p.pos.z,-end,end)
+                p.vel.z *= -0.36
+            }
+        }
         let bottom = level + p.radius * 0.8
         if p.pos.y < bottom {
             p.pos.y = bottom

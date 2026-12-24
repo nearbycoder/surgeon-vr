@@ -19,6 +19,7 @@ struct Game {
     yaw: f32 = 0.0
     panel_event: u32 = 0
     consumed: [bool;2] = [false;2]
+    poke: [bool;2] = [false;2]
     pin: Vec<bxr.Entity> = []
     braced: u32 = NONE
     buttons: [u32;2] = [0;2]
@@ -105,6 +106,18 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
         g.hover = [NONE;2]
         g.braced = NONE
         g.panel = [math.Vec3.ZERO;2]
+    }
+    if !g.xr && !g.round.paused && !g.round.opt.demo && g.round.monitor.result == RUNNING {
+        for i in 0..2u64 {
+            let p = points[i]
+            if !p.held { g.consumed[i] = false; continue }
+            let button = switch_pick(p.pos)
+            if button > 0 && !g.consumed[i] && !g.round.hands[i].pointer.held && g.round.hands[i].cargo == NONE {
+                g.round.station_pin(i,button)
+                g.consumed[i] = true
+            }
+            if g.consumed[i] { points[i].held = false }
+        }
     }
     g.round.advance(points,f.dt)
     g.theatre.animate(mut w,g.bench,g.round,g.xr)

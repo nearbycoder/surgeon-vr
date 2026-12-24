@@ -69,7 +69,51 @@ vec3 theatre(vec3 n, vec3 v) {
     shine = 0.016;
     ao *= 0.83 + 0.17*clamp(fold, -1.0,1.0);
   }
-  if(f == 5) { shine = 0.28; gloss = 58.0; }
+  if(f == 5) {
+    shine = 0.25; gloss = 66.0;
+    highp float crease = sin(v_part.z * 355.0 + 5.0 * sin(v_part.x * 58.0) + v_part.y * 69.0);
+    base *= 0.96 + 0.058*crease;
+  }
+  if(f == 11) {
+    // Soft mottling, pinprick pores and blue vessels below translucent skin.
+    highp vec3 p = v_part * vec3(33.0,49.0,28.0);
+    highp vec3 ripple = sin(p.yzx*0.9+sin(p*2.1));
+    highp float flush = dot(ripple,cos(p.zxy+1.9*ripple.yzx));
+    highp vec3 q = p*1.84 + ripple*1.24 + 0.23*sin(p.zxy*5.5);
+    float vein = abs(dot(sin(q),cos(q.zxy)));
+    float capillary = 1.0-smoothstep(0.0,0.128,vein);
+    capillary *= smoothstep(0.19,0.95,0.42+0.58*flush);
+    float fine = 1.0-smoothstep(0.00068,0.0024,length(fwidth(v_part)));
+    float pore = grain(floor(v_part*1150.0));
+    base *= vec3(0.93,0.80,0.77) + vec3(0.049,0.080,0.091)*flush;
+    base *= 1.0+fine*(pore-0.5)*0.14;
+    base = mix(base,base*vec3(0.36,0.42,0.79),0.56*capillary);
+    base += vec3(0.026,0.004,0.002) * (1.0-nv);
+    ao *= 0.80 + 0.20*smoothstep(0.002,0.044,v_part.y);
+    shine = 0.037 + 0.016*pore;
+    gloss = 27.0;
+  }
+  if(f == 12) {
+    // Bundled muscle striations and connective bands on the split edges.
+    highp vec3 p = v_part;
+    highp float w = p.z*301.0 + p.x*109.0 + sin(p.x*71.0+p.z*22.0)*1.8 + p.y*190.0;
+    float fibers = sin(w)+0.67*sin(w*2.1+1.7)+0.46*cos(w*4.3);
+    float cord = 1.0-smoothstep(0.018,0.17,abs(sin(w*0.29+2.0*cos(p.x*46.0))));
+    base *= 0.72+0.095*fibers;
+    base = mix(base,vec3(0.64,0.19,0.106),0.22*cord);
+    ao *= 0.33+0.67*smoothstep(-0.039,0.026,p.y);
+    n = normalize(n + vec3(0.03,0.0,0.10)*fibers);
+    reflected = reflect(-v,n);
+    shine = 0.28;gloss = 112.0;
+  }
+  if(f == 13) {
+    highp vec2 q = vec2((abs(v_part.x)-0.369)*11.01,v_part.z*4.04);
+    float wall = max(abs(q.x),abs(q.y));
+    ao *= 0.21 + 0.79*(1.0-smoothstep(0.62,1.05,wall));
+    highp float scratch = grain(floor(vec3(v_part.z*1700.0,v_part.x*30.0,1.83)));
+    base *= 0.90+0.2*scratch;
+    shine=0.4;gloss=127.0;
+  }
   if(f == 6) {
     // Ceramic wall and floor tiles. The grout and edge bevel are analytic.
     highp vec2 p = abs(n.y)>0.55 ? v_place.xz : abs(n.z) > 0.55 ? v_place.xy : v_place.zy;
@@ -79,7 +123,7 @@ vec3 theatre(vec3 n, vec3 v) {
     float rim = min(b.x,b.y);
     float var = grain(vec3(floor(p),0.9));
     base *= (0.90 + var * 0.17) * (0.38 + 0.62*smoothstep(0.001,0.014,rim));
-    base += 0.026 * smoothstep(0.025,0.011,rim);
+    base += 0.026 * (1.0-smoothstep(0.011,0.025,rim));
     shine = 0.16;
     gloss = 64.0;
   }
@@ -108,10 +152,14 @@ vec3 theatre(vec3 n, vec3 v) {
     c *= 0.24 + 0.76*smoothstep(-0.06,0.015,0.724-d.y);
     c.r += 0.045*pow(1.0-max(nl,0.0),2.0);
   }
-  if(f == 2 || f == 9) {
-    c *= 0.5;
+  if(f == 2 || f == 9 || f == 13) {
+    c *= 0.42;
     float band = 0.28+0.27*cos(13.4*reflected.y+4.0*reflected.x);
-    c += vec3(0.30,0.36,0.39)*band*e_sun_color.rgb;
+    c += vec3(0.22,0.31,0.36)*band*e_sun_color.rgb*ao;
+    float bounceField = 1.0 - smoothstep(0.25,0.48,abs(v_place.x));
+    c += spot*vec3(0.059,0.001,0.006)*bounceField*max(reflected.x*sign(-v_place.x),0.0);
+    float strip2 = 1.0-smoothstep(0.015,0.042,abs(abs(reflected.z)-0.65));
+    c += (strip2*0.41 + 0.08*pow(abs(reflected.x),8.0))*e_sun_color.rgb*ao;
   }
   float nh = clamp(dot(n,normalize(l+v)),0.0,1.0);
   float rim = pow(clamp(1.0-nv,0.0,1.0),3.5);
@@ -122,6 +170,9 @@ vec3 theatre(vec3 n, vec3 v) {
   spec += (top*0.11 + strip*1.43) * e_sun_color.rgb;
   float panels = (1.0 - smoothstep(0.023,0.048,abs(abs(reflected.x)-0.315))) * smoothstep(0.72,0.87,reflected.y);
   spec += panels*(e_sun_color.rgb + bulbs*0.66);
+  if(f==11)spec*=0.56;
+  if(f==12)spec*=0.29+0.47*smoothstep(0.0,0.032,v_part.y);
+  if(f==4)spec*=0.74;
   c += (shine + rim*0.04) * spec * ao;
   c += rim*vec3(0.014,0.088,0.105)*e_sun_color.g;
   return c;

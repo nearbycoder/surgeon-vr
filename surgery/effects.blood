@@ -3,6 +3,7 @@
 namespace surgery
 
 struct Effects {
+    jets: Vec<bxr.Entity>
     drops: Vec<bxr.Entity>
     stains: Vec<bxr.Entity>
     strands: Vec<bxr.Entity>
@@ -15,7 +16,8 @@ struct Effects {
 
 fn Effects.new(mut w: bxr.World, pal: Palette, capacity: u64, quality: u32) -> Effects {
     Effects {
-        drops: pool(mut w,if quality == 2 { pal.dot } else { pal.bead },pal.blood,capacity)
+        jets: pool(mut w,pal.rod,pal.blood,anatomy.JETS*8)
+        drops: pool(mut w,if quality > 0 { pal.dot } else { pal.bead },pal.blood,capacity)
         stains: pool(mut w,pal.plane,pal.splash,anatomy.STAINS)
         strands: pool(mut w,pal.rod,pal.blood,8)
         puffs: pool(mut w,pal.plane,pal.splash,5)
@@ -28,14 +30,29 @@ fn Effects.new(mut w: bxr.World, pal: Palette, capacity: u64, quality: u32) -> E
 
 fn Effects.liquid(f: Effects, mut w: bxr.World, r: Round, b: Bench) {
     let fluid = r.fluid
+    for i in 0..anatomy.JETS {
+        let jet = fluid.jets[i]
+        let live = jet.age < jet.length && jet.end() > 0.002 && jet.push > 0.02
+        let from = b.world(jet.start)
+        for k in 0..8u64 {
+            let e = f.jets[i*8+k]
+            visible(mut w,e,live)
+            if !live { continue }
+            let fraction = (k+1).to_f32()/8.0
+            let at = b.world(jet.at(jet.end()*fraction))
+            let size = (1.0-0.57*fraction+0.145*sine(fraction*13.0-jet.age*38.0))*jet.radius*jet.push
+            line(mut w,e,from,at,size*b.zoom)
+            from = at
+        }
+    }
     for i in 0..f.drops.len() {
         let e = f.drops[i]
         let d = fluid.drops[i]
         let live = d.life > 0.0
         visible(mut w,e,live)
         if live {
-            let size = d.r * 1.23
-            let len = size + std.f32.min(0.02,0.0038*d.vel.length())
+            let size = d.r * 1.06
+            let len = size + std.f32.min(0.02,0.0048*d.vel.length())
             b.place(mut w,e,d.pos,math.Quat.from_rotation_arc(math.Vec3.Y,d.vel),v(size,len,size))
         }
     }
@@ -124,6 +141,7 @@ fn Effects.guide(f: Effects,mut w: bxr.World, r: Round, b: Bench, show: bool) {
     let tint: u32 = if hold && cur > 0 { 0xffb133 } else { 0x25ffb4 }
     if on {
         let p = sight(r.guide())
+        if hold && cur == 0 && r.target.action == OP_LIFT { p.y = std.f32.min(p.y,r.guide().y+0.003) }
         let radius = (if hold { 0.056 } else { 0.024 })*(1.0+pulse*0.061)
         b.place(mut w,f.target,p,math.Quat.IDENTITY,math.Vec3.splat(radius))
         b.place(mut w,f.halo,p,math.Quat.IDENTITY,v(radius*3.4,1.0,radius*3.4))

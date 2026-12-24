@@ -144,7 +144,8 @@ export class Hud {
       this.last=taskId;this.task()
     }
     if(!this.focus.hidden){
-      this.project(this.focus,a[64],Math.abs(a[64])>.27?.04:.073,a[66])
+      const level=Math.abs(a[64])>.27?.04:a[18]===2&&!a[21]?Math.min(.073,a[65]+.003):.073
+      this.project(this.focus,a[64],level,a[66])
     }
     if(!this.partner.hidden){
       const p=inp.hands[1-inp.main]

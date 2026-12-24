@@ -90,7 +90,12 @@ test('sandbox supplies, triggerable events, pause, restart and entrance',async t
   await p.locator('#fault').selectOption('1')
   await p.locator('#dialog [data-cmd=fault]').click()
   await p.waitForFunction(()=>game.stage.sim.get('incident')===1)
-  await p.keyboard.press('f')
+  const reset=await p.evaluate(()=>{
+    const s=game.stage.sim,b=game.stage.canvas.getBoundingClientRect()
+    const [x,y]=s.camera.project(.295,.048,-.331,s.settings)
+    return [b.left+x*b.width,b.top+y*b.height]
+  })
+  await p.mouse.click(...reset)
   await p.waitForFunction(()=>!game.stage.sim.get('incident'))
   await p.keyboard.press('p')
   await p.locator('#dialog [data-cmd=retry]').click()
@@ -192,6 +197,12 @@ test('Quest 3S style controller session handles trays, drops, recall, comfort an
 test('hands-only Android XR profile aims and pinches, including after tracking loss',async t=>{
   const p=await web.page(t,{init:headset('Android XR'),scale:.55})
   await enter(p)
+  await p.evaluate(()=>aim(-.374,-.331));await frames(p,4)
+  await p.evaluate(()=>press(1))
+  await waitXR(p,()=>read('gasWait')>0)
+  await p.evaluate(()=>atGuide());await frames(p,6)
+  assert.equal(await state(p,'rightCargo'),99,'holding a button does not start an extraction')
+  await p.evaluate(()=>press(0));await frames(p,3)
   await p.evaluate(()=>atGuide());await frames(p,5)
   await p.evaluate(()=>press(1))
   await waitXR(p,()=>read('rightCargo')===4)

@@ -65,9 +65,28 @@ pub fn part_of(id: u32, pos: math.Vec3) -> anatomy.Part {
 pub fn socket(index: u32, chart: Chart, proportions: f32) -> math.Vec3 {
     let col = (index % 3).to_f32() - 1.0
     let row = (index / 3).to_f32() - 1.0
-    let width: f32 = if chart.zone == ZONE_LIMB { 0.068 } else { 0.091 }
-    let taper: f32 = if chart.zone == ZONE_FACE && row == 1.0 { 0.76 } else { 1.0 }
-    v(col * width * taper * proportions, -0.004 - 0.013 * std.f32.abs(col), row * 0.101)
+    let z = chart.zone
+    let edge = std.f32.abs(col)
+    let width: f32 = if z == ZONE_LIMB { 0.065 } else if z == ZONE_BELLY { 0.097 } else { 0.092 }
+    let p = v(col*width,-0.004-0.012*edge,row*0.099)
+    // Layouts share a stable slot index, but follow different silhouettes.
+    if z == ZONE_CHEST {
+        p.x += (1.0-edge)*(row*0.012 + 0.007) - row*col*0.007
+        p.z += 0.012*col+0.017*edge
+        p.y += (1.0-edge)*0.012
+    } else if z == ZONE_BELLY {
+        p.x -= 0.012*sine(2.13*index.to_f32()+0.4)
+        p.z += 0.011*cosine(2.6*index.to_f32()) + 0.008*col
+    } else if z == ZONE_LIMB {
+        p.x += 0.019*row
+        p.z -= col*0.013
+    } else if z == ZONE_SKULL || z == ZONE_FACE {
+        p.x *= if row < 0.0 { 0.81 } else if row > 0.0 { 0.78 } else { 1.04 }
+        p.z -= 0.014*edge*row
+        p.y += 0.009*(1.0-edge)
+    }
+    p.x *= proportions
+    p
 }
 
 pub fn insert(mut chart: Chart, at: u32, step: Step) {

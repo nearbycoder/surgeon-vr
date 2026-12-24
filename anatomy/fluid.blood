@@ -2,6 +2,7 @@
 /// into persistent pools. Fixed rings keep a long night shift bounded.
 namespace anatomy
 
+pub const JETS: u64 = 5
 pub const DROPS: u64 = 400
 pub const STAINS: u64 = 184
 pub const DRAPES: u32 = 0
@@ -18,6 +19,32 @@ pub struct Drop {
     pub life: f32 = 0.0
 }
 
+/// Short-lived ballistic stream. The renderer samples the connected part of
+/// the arc. Packets released beyond the tip continue as ordinary droplets.
+@derive(Copy)
+pub struct Jet {
+    pub start: math.Vec3 = math.Vec3.ZERO
+    pub velocity: math.Vec3 = math.Vec3.ZERO
+    pub gravity: f32 = 8.9
+    pub age: f32 = 0.0
+    pub length: f32 = 0.0
+    pub radius: f32 = 0.0
+    pub push: f32 = 0.0
+    pub debt: f32 = 0.0
+    pub phase: f32 = 0.0
+}
+
+pub fn Jet.at(j: Jet, t: f32) -> math.Vec3 {
+    let s = t*j.push
+    let wave = (j.age-t)*28.0+j.phase
+    let offset = v(0.032*std.f32.sin(wave), -j.gravity*t*0.5, 0.057*std.f32.cos(wave))
+    j.start.add(j.velocity.scale(s)).add(offset.scale(t))
+}
+
+pub fn Jet.end(j: Jet) -> f32 {
+    std.f32.min(j.age,std.f32.min(0.245,j.length-j.age)*j.push)
+}
+
 @derive(Copy)
 pub struct Stain {
     pub pos: math.Vec3 = math.Vec3.ZERO
@@ -30,6 +57,8 @@ pub struct Stain {
 }
 
 pub struct Fluid {
+    pub jets: [Jet;5] = [Jet {};5]
+    jet: u64 = 0
     pub drops: Vec<Drop> = []
     pub stains: Vec<Stain> = []
     pub active: u64 = 0
@@ -55,6 +84,7 @@ pub fn Fluid.new(seed: u32, intensity: f32, quality: u32) -> Fluid {
 }
 
 pub fn Fluid.clear(mut f: Fluid) {
+    f.jets = [Jet {};5]
     for i in 0..DROPS { f.drops[i].life = 0.0 }
     for i in 0..STAINS { f.stains[i].area = 0.0; f.stains[i].r = 0.0 }
     f.active = 0
@@ -72,7 +102,7 @@ pub fn Fluid.mark(mut f: Fluid, p: math.Vec3, r: f32, surface: u32) {
             let old = f.stains[i]
             if old.area > 0.0 && old.surface == surface && old.pos.sub(p).length_sq() < (old.area + area) * 0.9 {
                 f.stains[i].area = std.f32.min(0.012, old.area + area * 0.72)
-                f.stains[i].age = 0.0
+                f.stains[i].age = std.f32.min(0.34,old.age)
                 return
             }
         }
@@ -102,6 +132,42 @@ pub fn Fluid.burst(mut f: Fluid, at: math.Vec3, dir: math.Vec3, count: u32, forc
     f.spray = sat(f.spray + force * n.to_f32() * 0.004)
 }
 
+pub fn Fluid.spurt(mut f: Fluid, pos: math.Vec3, power: f32, duration: f32) {
+    if f.intensity < 0.25 || power <= 0.0 { return }
+    let direction: f32 = if f.dice.next() > 0.5 { 1.0 } else { -1.0 }
+    let magnitude = std.f32.min(power,1.5)*std.f32.min(1.05,0.62+0.37*f.intensity)
+    let velocity = v(direction*(0.24+f.dice.next()*1.04),1.49+f.dice.next()*0.77,f.dice.signed()*0.92-0.17).scale(magnitude)
+    let radius = (0.002+0.0021*f.intensity)*magnitude
+    f.jets[f.jet] = Jet {
+        start:pos,velocity,length:duration,radius,push:1.0,phase:f.dice.next()*6.283
+    }
+    f.jet = (f.jet+1)%JETS
+}
+
+pub fn Fluid.arcs(mut f: Fluid, dt: f32, gravity: f32) {
+    for i in 0..JETS {
+        let j = f.jets[i]
+        if j.age >= j.length { continue }
+        j.age += dt
+        j.gravity = gravity
+        let end = j.end()
+        if end > 0.04 {
+            j.debt += dt*(39.0+f.intensity*25.0)
+            if j.debt >= 1.0 {
+                j.debt -= 1.0
+                let at = j.at(end)
+                let scatter = v(f.dice.signed()*0.36,f.dice.signed()*0.29-gravity*end,f.dice.signed()*0.37)
+                let vel = j.velocity.scale(j.push).add(scatter)
+                let radius = j.radius*(0.54+f.dice.next()*1.17)
+                f.drops[f.cursor] = Drop {pos:at,vel,r:radius,life:1.9}
+                f.cursor = (f.cursor+1)%f.limit
+                f.total += 1
+            }
+        }
+        f.jets[i] = j
+    }
+}
+
 /// The raised cloth, operating field, side trays and tile are independent receivers.
 pub fn receiver(x: f32, z: f32) -> (u32, f32) {
     let a = std.f32.abs(x)
@@ -120,6 +186,13 @@ pub fn receiver(x: f32, z: f32) -> (u32, f32) {
 
 pub fn Fluid.vacuum(mut f: Fluid, at: math.Vec3, dt: f32, reach: f32) -> f32 {
     let removed: f32 = 0.0
+    for i in 0..JETS {
+        let j = f.jets[i]
+        if j.length > j.age && at.distance(j.start) <= reach*1.3 {
+            f.jets[i].push = sat(j.push - dt*6.0)
+            f.jets[i].length = std.f32.min(j.length,j.age+0.18)
+        }
+    }
     for i in 0..STAINS {
         if f.stains[i].area <= 0.0 { continue }
         let d = flat(at.sub(f.stains[i].pos))
@@ -143,6 +216,7 @@ pub fn Fluid.vacuum(mut f: Fluid, at: math.Vec3, dt: f32, reach: f32) -> f32 {
 }
 
 pub fn Fluid.step(mut f: Fluid, dt: f32, gravity: f32) {
+    f.arcs(dt,gravity)
     f.active = 0
     f.wet = 0
     f.spray = std.f32.max(0.0, f.spray - dt * 0.36)

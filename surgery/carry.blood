@@ -27,6 +27,7 @@ pub fn Round.take(mut r: Round, h: u32, slot: u32, guided: bool) {
     let p = r.parts[j].pos
     if j != DONOR_SLOT {
         r.fluid.burst(p,v(0.0,0.42,0.0),16,0.98)
+        r.fluid.spurt(p.add(v(0.0,0.021,0.0)),1.04,0.62)
         r.stain(h,0.47)
         if !guided { r.monitor.hurt(0.92) }
         r.cue(SFX_SPLAT,p,h,0.62)

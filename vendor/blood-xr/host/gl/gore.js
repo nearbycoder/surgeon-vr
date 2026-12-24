@@ -434,10 +434,13 @@ vec3 wet_light(vec3 base, vec3 n, vec3 v, float wet) {
   vec3 soak = smoothstep(vec3(-0.55, -0.22, -0.18), vec3(1.0), vec3(nl));
   vec3 stage = e_sun_color.rgb + e_lamp_color.rgb * vec3(0.64,0.38,0.33);
   vec3 c = base * 0.82 * (stage * soak + mix(e_below.rgb, e_above.rgb, n.y * 0.5 + 0.5) * 0.75);
-  c *= vec3(1.0,0.58,0.73);
+  c *= vec3(0.91,0.48,0.57);
+  // Organic creases fall into shadow behind the frontal lobe.
+  float cavity = 0.49+0.51*smoothstep(-0.28,0.43,v_at.z);
+  c *= cavity;
   vec3 ref = reflect(-v,n);
   float strip = smoothstep(0.64,0.86,ref.y) * (1.0-smoothstep(0.012,0.054,abs(abs(ref.x)-0.29)));
-  c += stage*wet*strip*0.37;
+  c += stage*wet*strip*0.38*cavity;
   vec3 h = normalize(l + v);
   float nh = max(dot(n, h), 0.0);
   float broad = pow(nh, 42.0) * 0.55, tight = pow(nh, 420.0) * 5.5;
@@ -501,8 +504,11 @@ vec3 flesh(vec3 n, vec3 v, vec2 uv, bool front) {
 vec3 blood(vec3 n, vec3 v) {
   vec3 l = e_sun.xyz;
   float nv = clamp(dot(n, v), 0.0, 1.0), nl = dot(n, l);
-  float deep = nv * smoothstep(0.001, 0.016, v_one.x);
-  vec3 c = mix(vec3(0.50, 0.0050, 0.0060), vec3(0.105, 0.0004, 0.0012), deep);
+  float deep = nv * smoothstep(0.002, 0.020, v_one.x);
+  vec3 c = mix(vec3(0.60,0.0045,0.0084),vec3(0.165,0.00065,0.0027),deep);
+  vec3 d = e_lamp.xyz-v_at;
+  float field = 1.0/(1.0+dot(d,d)*2.4);
+  vec3 lamp = e_lamp_color.rgb * field;
   vec3 light = c * (e_sun_color.rgb * smoothstep(-0.75, 1.0, nl) + mix(e_below.rgb, e_above.rgb, n.y * 0.5 + 0.5));
   // Light that went in at the far side gathers opposite the lamp.
   light += vec3(0.30, 0.0016, 0.0020) * e_sun_color.rgb * pow(clamp(0.5 - 0.5 * nl, 0.0, 1.0), 3.0) * (0.25 + 0.75 * nv);
@@ -510,8 +516,11 @@ vec3 blood(vec3 n, vec3 v) {
   float edge = 0.03 + 0.80 * pow(1.0 - nv, 5.0);
   // A small thing is a mirror of the whole room: a pane of light above, a warm band beside, dark below.
   float pane = smoothstep(0.80, 0.93, dot(r, l));
-  float band = smoothstep(0.28, 0.0, abs(r.y - 0.18)) * smoothstep(0.55, 1.0, sin(atan(r.x, -r.z) * 6.0 - 1.5708) * 0.5 + 0.5);
-  light += e_sun_color.rgb * pane * 0.34;
+  float band = (1.0-smoothstep(0.0,0.28,abs(r.y-0.18))) * smoothstep(0.55, 1.0, sin(atan(r.x, -r.z) * 6.0 - 1.5708) * 0.5 + 0.5);
+  light += lamp*c*vec3(0.52,0.24,0.19)*(0.30+0.70*smoothstep(-0.53,0.97,n.y));
+  light += (e_sun_color.rgb+lamp*.62) * pane * 0.47;
+  light += lamp * pow(max(0.0,dot(r,normalize(d))),58.0)*1.2;
+  light += vec3(0.14,0.00034,0.009)*edge;
   light += vec3(1.0, 0.52, 0.20) * band * (0.05 + edge * 0.9);
   light += sky(r.y, 0.1) * edge * 1.6;
   return light;
@@ -646,12 +655,16 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   o /= mix(1.0, 0.62, run);
   float a = atan(o.y, o.x), r = length(o);
   float body = 0.33 + 0.060 * sin(a * 2.0 + seed * 3.0) + 0.045 * sin(a * 3.0 + seed * 7.0) + 0.022 * sin(a * 7.0 + seed * 11.0);
+  float pool = smoothstep(0.11,0.28,v_two.y);
+  float uneven = gyr(vec3(p*6.0+sin(seed),seed*2.0))*0.036;
+  body += pool*(0.06+uneven+0.055*cos(4.0*a+seed));
   float d = r - body * grown;
   float s = (a / 6.2831853 + 0.5) * 13.0, k0 = floor(s);
   float u0 = hash1(vec2(k0 + 0.5, seed)), w0 = hash1(vec2(seed + 1.7, k0 * 1.3));
   float mid = ((k0 + 0.5 + 0.36 * (w0 - 0.5)) / 13.0 - 0.5) * 6.2831853;
   vec2 way = vec2(cos(mid), sin(mid));
-  float reach = body + 0.04 + (0.16+0.32*sin(seed)*sin(seed)) * u0 * u0;
+  float reach = body + (0.035 + (0.13+0.35*sin(seed)*sin(seed))*u0*u0)*(1.0-0.86*pool);
+  reach *= mix(0.6,1.0,smoothstep(0.16,0.34,w0));
   float t = clamp(dot(o, way), 0.0, reach * grown);
   d = join(d, length(o - way * t) - mix(0.055, 0.007, t / reach), 0.075);
   d = join(d, length(o - way * reach * grown) - 0.012 - 0.026 * w0, 0.022);
@@ -671,8 +684,8 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
     }
   }
   float px = fwidth(d) + 0.0001;
-  float cover = smoothstep(px, -px, d);
-  float thick = smoothstep(0.0, -0.13, d);
+  float cover = 1.0-smoothstep(-px,px,d);
+  float thick = 1.0-smoothstep(-0.13,0.0,d);
   vec2 slope = vec2(dFdx(d), dFdy(d));
   // Up the slope of the edge, in the world.
   vec3 along = dFdx(v_at), up = dFdy(v_at);
@@ -694,6 +707,10 @@ vec4 splash(vec3 n, vec3 v, vec2 uv, float dist) {
   vec3 over = normalize(vec3(-v.x, 0.55, -v.z) + n * 0.4);
   float glint = max(dot(normalize(m + 0.10 * lumps * n.zxy), normalize(over + v)), 0.0);
   light += vec3(1.0, 0.63, 0.63) * shine * (0.002 * pow(glint, 30.0) + 0.17 * pow(glint, 2000.0)) * (0.3 + 0.7 * thick);
+  // Horizontal gloops pick up the rectangular lamp and the teal theatre.
+  vec3 reflection = reflect(-v, m);
+  float streak = 1.0 - smoothstep(0.012,0.04,abs(abs(reflection.x + 0.026*lumps)-0.358));
+  light += vec3(0.44,0.50,0.53)*streak*shine*thick*smoothstep(0.51,0.86,reflection.y);
   if (age < 0.0) {
     float cloud = smoothstep(1.0, 0.1, length(p) + 0.22 * gyr(vec3(p * 3.6, seed + age)));
     light = vec3(0.30, 0.004, 0.006) * (0.35 + 0.65 * e_sun_color.rgb * 0.3);

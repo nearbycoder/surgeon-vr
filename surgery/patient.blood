@@ -16,7 +16,7 @@ fn gurney(r: Round) -> bxr.geo.Mesh {
         let x = 0.369*s
         let strip: u32 = if s > 0.0 { RED_INK } else { 0x28c7ed }
         m.box(v(x,-0.080,0.0),v(0.210,0.042,0.512),0x899fa8,METAL,0.018)
-        m.box(v(x,-0.058,0.0),v(0.187,0.006,0.488),0x526973,METAL,0.003)
+        m.box(v(x,-0.058,0.0),v(0.187,0.006,0.488),0x526973,SURGICAL,0.003)
         for k in [-1.0f32,1.0] {
             m.box(v(x+k*0.100,-0.046,0.0),v(0.011,0.052,0.511),SILVER,METAL,0.005)
             m.box(v(x,-0.044,0.248*k),v(0.191,0.053,0.012),SILVER,METAL,0.005)
@@ -39,6 +39,7 @@ fn gurney(r: Round) -> bxr.geo.Mesh {
             m.arc(v(0.018*s,0.026,z),v(0.12*s,0.133,z+0.03),v(0.207*s,0.011,z-0.033),0.007,color,CLOTH,7)
         }
     }
+    m.consoles()
     // Folded sterile cloth tucks under the breathing mask and over the knees.
     m.box(v(0.0,0.004,-0.258),v(0.285,0.101,0.116),color,CLOTH,0.038,rx(0.24))
     m.arc(v(-0.163,0.012,-0.259),v(0.041,0.099,-0.291),v(0.17,0.009,-0.246),0.012,0x267980,CLOTH)
@@ -58,16 +59,16 @@ fn bed(r: Round) -> bxr.geo.Mesh {
     let machine = r.chart.species == BODY_ROBOT || r.chart.zone == ZONE_CORE
     let muscle = if machine { NIGHT } else { WINE }
     let fiber = if machine { 0x60646a } else { MEAT }
-    m.ball(v(0.0,-0.053,0.0),v(0.178,0.024,0.204),if machine { BLACK } else { 0x5d090f },SKIN,math.Quat.IDENTITY,20)
-    m.box(v(0.0,-0.078,0.0),v(0.396,0.055,0.395),muscle,if machine { METAL } else { SKIN },0.022)
+    m.ball(v(0.0,-0.053,0.0),v(0.178,0.024,0.204),if machine { BLACK } else { 0x410711 },FIBER,math.Quat.IDENTITY,20)
+    m.box(v(0.0,-0.078,0.0),v(0.396,0.055,0.395),muscle,if machine { METAL } else { FIBER },0.022)
     for side in [-1.0f32,1.0] {
         let x = 0.165*side
-        m.ball(v(x,-0.016,0.0),v(0.043,0.052,0.203),fiber,SKIN)
+        m.ball(v(x,-0.016,0.0),v(0.043,0.052,0.203),fiber,FIBER)
         for j in 0..9u64 {
             let z = -0.17 + 0.042 * j.to_f32()
             let end = v(side*(0.065+0.024*sine(j.to_f32()*1.8)),-0.045,z-0.026)
-            m.arc(v(0.189*side,-0.012,z+0.019),v(0.16*side,0.029,z),end,0.016,fiber,SKIN,6)
-            m.arc(v(0.183*side,-0.006,z+0.023),v(0.145*side,0.030,z),end,0.003,if machine { AMBER } else { 0xd36459 },SKIN,5)
+            m.arc(v(0.189*side,-0.012,z+0.019),v(0.16*side,0.029,z),end,0.016,fiber,FIBER,6)
+            m.arc(v(0.183*side,-0.006,z+0.023),v(0.145*side,0.030,z),end,0.003,if machine { AMBER } else { 0xd36459 },FIBER,5)
             if j % 2 == 0 && (r.chart.zone == ZONE_CHEST || machine || r.chart.zone == ZONE_LIMB) {
                 let c: u32 = if machine { SILVER } else { BONE }
                 let f = if machine { METAL } else { ENAMEL }
@@ -87,7 +88,7 @@ fn bed(r: Round) -> bxr.geo.Mesh {
         for j in 0..13u64 {
             let x2 = (j.to_f32()-6.0)*0.0267
             let size = 0.018 + 0.006*sine(x2*66.0)
-            m.ball(v(x2,-0.019,side*0.165),v(0.023,0.031,size),if machine { BLACK } else { 0xaa3c40 },SKIN,math.Quat.IDENTITY,8)
+            m.ball(v(x2,-0.019,side*0.165),v(0.023,0.031,size),if machine { BLACK } else { 0xaa3c40 },FIBER,math.Quat.IDENTITY,8)
         }
     }
     if r.chart.zone == ZONE_SKULL || r.chart.zone == ZONE_FACE {
@@ -108,7 +109,7 @@ fn patient_head(r: Round) -> bxr.geo.Mesh {
     let ghoul = id == BODY_ZOMBIE
     let ghost = id == BODY_WRAITH
     let c = profile(id).skin
-    let finish = if robot { ENAMEL } else { SKIN }
+    let finish = if robot { ENAMEL } else { DERMIS }
     // Supine, looking up, crown towards -Z.
     let width = if beast { 0.133 } else if alien { 0.115 } else { 0.099 }
     m.ball(v(0.0,-0.018,0.097),v(0.065,0.06,0.095),c,finish,rx(0.18))

@@ -82,7 +82,7 @@ fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2
                 direct = false
             }
         }
-        if g.reach_tool(mut w,i,a,p) || g.empty[i] { continue }
+        if g.console(mut w,i,a,p) || g.reach_tool(mut w,i,a,p) || g.empty[i] { continue }
         hands[i] = Pointer {active:true,held:pressed,grip:a.grab.held,rot,pos:p,direct,strength:std.f32.max(a.select.value,a.grab.value)}
     }
     // Brace the dominant hand with the opposite squeeze. Independent actions

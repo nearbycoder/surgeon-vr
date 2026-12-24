@@ -20,7 +20,7 @@ struct Specimens {
 }
 
 fn Specimens.new(mut w: bxr.World, pal: Palette, r: Round) -> Specimens {
-    let split = w.stream_mesh(500,2592,0.37)
+    let split = w.stream_mesh(700,3744,0.37)
     let robot = r.chart.species == BODY_ROBOT
     let coat = profile(r.chart.species).skin
     let membrane = w.spawn(split,pal.paint,math.Vec3.ZERO)

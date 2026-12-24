@@ -1,0 +1,81 @@
+/// Stations on the bed use the same actions, cooldowns and bag inventory as
+/// the overhead console. A physical press latches until the finger withdraws.
+namespace surgery
+
+fn switch_at(id: u32) -> math.Vec3 {
+    let n = id-1
+    let x: f32 = if n<3 { -0.374 } else { 0.374 }
+    v(x+0.079*((n%3).to_f32()-1.0),0.048,-0.331)
+}
+
+fn switch_color(id: u32) -> u32 {
+    match id {
+        1 => 0x37cde7
+        2 => 0xb294f0
+        3 => RED_INK
+        4 => 0xfc7442
+        5 => AMBER
+        _ => MINT
+    }
+}
+
+fn switch_pick(p: math.Vec3) -> u32 {
+    if p.z < -0.388 || p.z > -0.287 || std.f32.abs(p.y-0.048) > 0.054 { return 0 }
+    for id in 1..=6u32 { if std.f32.abs(p.x-switch_at(id).x) <= 0.036 { return id } }
+    0
+}
+
+fn Model.consoles(mut m: Model) {
+    for s in [-1.0f32,1.0] {
+        let x = s*0.374
+        m.rod(v(0.28*s,-0.127,-0.368),v(x,-0.127,-0.368),0.015,SILVER,METAL)
+        m.rod(v(x,-0.127,-0.368),v(x,0.0,-0.368),0.015,SILVER,METAL)
+        m.box(v(x,-0.032,-0.342),v(0.264,0.106,0.141),0xa2b8b3,ENAMEL,0.015)
+        m.box(v(x,0.019,-0.342),v(0.251,0.026,0.125),0x152528,MATTE,0.008)
+        m.box(v(x,0.033,-0.393),v(0.224,0.008,0.005),0x59dec6,LIGHT,0.002)
+        m.box(v(x,-0.028,-0.270),v(0.161,0.038,0.008),0x192b30,ENAMEL,0.003)
+        for j in 0..13u64 {
+            m.box(v(x-0.066+0.011*j.to_f32(),-0.028,-0.264),v(0.003,0.032,0.006),SILVER,METAL)
+        }
+        for y in [-1.0f32,1.0] {
+            m.drum(v(x+0.104*y,-0.025,-0.269),0.008,0.012,NIGHT,METAL,rx(HALF_PI),8)
+        }
+    }
+    for id in 1..=6u32 {
+        let p = switch_at(id)
+        m.drum(p.sub(v(0.0,0.016,0.0)),0.032,0.012,SILVER,METAL,math.Quat.IDENTITY,18)
+        m.hoop(p.sub(v(0.0,0.010,0.0)),0.027,0.004,NIGHT,GRIP,math.Quat.IDENTITY,18)
+        m.hoop(p.sub(v(0.0,0.011,0.0)),0.034,0.001,switch_color(id),LED,math.Quat.IDENTITY,16)
+    }
+}
+
+fn Round.station_pin(mut r: Round, i: u64, id: u32) {
+    let before = r.count
+    r.station(id)
+    if r.count == before { r.cue(SFX_FAULT,switch_at(id),i.to_u32(),0.35) }
+    let slot = before.to_u64()
+    if slot < r.count.to_u64() {
+        r.cues[slot].pos = switch_at(id)
+        r.cues[slot].hand = i.to_u32()
+        r.cues[slot].intensity = 0.39
+        r.cues[slot].ms = 34.0
+    }
+}
+
+fn Game.console(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, p: math.Vec3) -> bool {
+    let finger = g.bench.local(a.tip)
+    let touch = switch_pick(finger)
+    let direct = touch != 0 && finger.y <= 0.060
+    if touch == 0 { g.poke[i] = false }
+    if g.round.hands[i].cargo != NONE || g.round.hands[i].pointer.held { return false }
+    let button = if direct { touch } else { switch_pick(p) }
+    if button == 0 { return false }
+    g.highlight(mut w,i,a,g.bench.world(switch_at(button).add(v(0.0,0.01,0.0))))
+    if (direct && !g.poke[i]) || a.select.down || a.grab.down {
+        if button == 5 { g.recall() }
+        g.round.station_pin(i,button)
+        g.consumed[i] = true
+        g.poke[i] = true
+    }
+    true
+}

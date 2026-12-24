@@ -94,6 +94,7 @@ pub struct Round {
     pub cues: [Cue; 12] = [Cue {}; 12]
     pub extra: u32 = 0
     pub reservoir: f32 = 0.0
+    pub pressed: [f32;6] = [0.0;6]
     pub drip: f32 = 0.0
     pub debt: f32 = 0.0
     pub started: bool = false
@@ -126,7 +127,17 @@ pub fn Round.new(opt: Options) -> Round {
         let part = part_of(c.layout[i], row.add(v(dx,0.0,dz)))
         let variation = r.dice.signed()*0.10 + 1.0
         part.size = v(width*variation,1.0,variation)
-        let yaw = r.dice.signed()*0.32
+        let form = kind(part.kind).form
+        let yaw = r.dice.signed()*0.46
+        if form == FORM_LUNG { part.size = v(width*variation*1.08,1.21,1.04) }
+        if form == FORM_HEART { part.size.y = 1.10 }
+        if form == FORM_GUT {
+            yaw += (i.to_f32()-6.0)*0.71
+            part.size.y = 1.21
+            part.size.x *= 1.19
+        }
+        if form == FORM_BONE && c.zone == ZONE_LIMB { yaw += HALF_PI }
+        if form == FORM_BRAIN { part.size.x *= 1.24; part.size.y = 1.18 }
         part.rot = math.Quat.from_rotation_y(yaw)
         part.rest = part.rot
         r.parts[i] = part
@@ -290,14 +301,15 @@ pub fn Round.guide(r: Round) -> math.Vec3 {
 
 pub fn Round.station(mut r: Round, station: u32) {
     if r.monitor.result != RUNNING || r.paused { return }
+    if station < 1 || station > 6 { return }
+    r.pressed[station.to_u64()-1] = 0.21
     let was = r.monitor.incident
     if r.monitor.station(station, r.opt) {
         r.cue(if station <= 3 { SFX_GAS } else { SFX_TICK }, v(-0.31,0.2,-0.28))
         if was > 0 && r.monitor.incident == 0 { r.tell(8) }
         if station == 5 {
-            for i in 0..r.parts.len() {
-                let p = r.parts[i]
-                if p.status == anatomy.LOOSE { r.parts[i].release(anatomy.FITTED,math.Vec3.ZERO) }
+            for i in 0..9u64 {
+                if r.parts[i].status == anatomy.LOOSE { r.parts[i].release(anatomy.FITTED,math.Vec3.ZERO) }
             }
         }
     } else { r.tell(if station == 3 && r.monitor.bags == 0 { 9 } else { 10 }) }

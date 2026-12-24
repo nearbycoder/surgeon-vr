@@ -37,7 +37,8 @@ test "thrown parts rebound and separate without tunnelling out of the room" (see
         separate(mut parts)
     }
     assert parts[0].pos.sub(parts[1].pos).length() > 0.083
-    assert parts[0].pos.y >= -0.91 && parts[0].pos.y < 0.0
+    let (_,bottom) = receiver(parts[0].pos.x,parts[0].pos.z)
+    assert parts[0].pos.y >= bottom-0.004 && parts[0].pos.y < 0.19
 }
 
 test "droplet slots are bounded, settle on contact, and can be cleaned" {
@@ -60,4 +61,39 @@ test "droplet slots are bounded, settle on contact, and can be cleaned" {
 test "a fast blade catches thin targets between frames" {
     assert distance(math.Vec3.ZERO, v(-0.1, 1.0, 0.0), v(0.1, 2.0, 0.0)) < 0.001
     assert distance(math.Vec3.ZERO, math.Vec3.X, math.Vec3.X) == 1.0
+}
+
+test "jet travel, suction, pooling and the dry setting share bounded storage" {
+    let f = Fluid.new(7001,2.0,1)
+    let mark = v(0.35,0.02,0.0)
+    f.spurt(mark,1.25,0.9)
+    for _ in 0..17u64 { f.step(1.0/120.0,8.9) }
+    let jet = f.jets[0]
+    assert jet.end() > 0.0 && jet.at(jet.end()).y > mark.y
+    assert f.active > 0
+    for _ in 0..24u64 {
+        let _ = f.vacuum(mark,1.0/120.0,0.09)
+        f.step(1.0/120.0,8.9)
+    }
+    assert f.jets[0].push < 0.10
+    f.clear()
+    f.mark(mark,0.032,PAN)
+    for _ in 0..48u64 { f.step(1.0/120.0,8.9) }
+    let original = f.stains[0].r
+    f.mark(mark,0.035,PAN)
+    f.step(1.0/120.0,8.9)
+    assert f.wet == 1 && f.stains[0].r > original && f.stains[0].age > 0.26
+    f.clear()
+    f.intensity = 0.0
+    f.spurt(mark,1.0,0.5)
+    f.step(1.0/60.0,8.9)
+    assert f.active == 0 && f.jets[1].length == 0.0
+}
+
+test "a discarded part settles on top of the metal pan" {
+    let p = Part.new(3,v(0.363,0.11,0.0),0.044,0.125,1.0)
+    p.release(LOOSE,v(0.0,-0.8,0.23))
+    for _ in 0..200u64 { p.step(1.0/120.0,math.Vec3.ZERO,math.Quat.IDENTITY,8.9) }
+    let (surface,y) = receiver(p.pos.x,p.pos.z)
+    assert surface == PAN && p.pos.y > y+0.02 && p.pos.y < 0.025
 }

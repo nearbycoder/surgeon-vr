@@ -125,6 +125,7 @@ pub fn Round.explore(mut r: Round, h: u32, dt: f32, down: bool, up: bool) {
         }
     }
     r.fluid.burst(p,v(0.0,0.49,0.0),(17.0*factor).to_u32(),1.19*factor)
+    r.fluid.spurt(p,0.72+0.34*factor,0.43)
     r.fluid.mark(v(p.x,0.029,p.z),0.045,anatomy.CAVITY)
     r.stain(h,0.28)
     r.monitor.error(1.8*factor)
@@ -216,6 +217,7 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
     let dt = std.f32.clamp(delta,0.0,0.08)
     if dt <= 0.0 || r.paused { return }
     r.clock += dt
+    for i in 0..6u64 { r.pressed[i] = std.f32.max(0.0,r.pressed[i]-dt) }
     if r.monitor.result == RUNNING {
         if r.ttl > 0.0 { r.ttl -= dt } else { r.message = 0 }
         let first = r.stage_id
@@ -233,6 +235,10 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         if r.monitor.beat && r.monitor.result == RUNNING {
             r.cue(SFX_BEEP,v(0.38,0.34,-0.39),NONE,0.40)
             r.cue(SFX_HEART,r.location,NONE,0.32)
+            if r.monitor.leak > 0.51 && r.skin.closure < 0.75 {
+                let wound = r.location.add(v(0.019*r.fluid.dice.signed(),0.050,0.021*r.fluid.dice.signed()))
+                r.fluid.spurt(wound,std.f32.min(1.23,r.monitor.leak*0.47+0.42),0.36)
+            }
         }
         if r.monitor.leak > 0.02 && r.opt.gore > 0.0 {
             r.drip += dt * r.monitor.leak * 14.0
