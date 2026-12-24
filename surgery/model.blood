@@ -17,6 +17,7 @@ const DERMIS: u32 = 11
 const FIBER: u32 = 12
 const SURGICAL: u32 = 13
 const LUMEN: u32 = 14
+const COSMOS: u32 = 15
 
 const SILVER: u32 = 0xabbac1
 const PEARL: u32 = 0xd9e5dd

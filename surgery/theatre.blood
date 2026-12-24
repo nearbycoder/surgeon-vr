@@ -14,8 +14,8 @@ struct Theatre {
     robot: bxr.Entity
     watches: Vec<bxr.Entity> = []
     switches: Vec<bxr.Entity> = []
-    illumination: f32 = 1.0
-    flood_depth: f32 = 0.0
+    base: bxr.Entity
+    lift: bxr.Entity
 }
 
 fn lighting(mut w: bxr.World, b: Bench, room: u32, power: f32, level: f32) {
@@ -90,45 +90,33 @@ fn monitor_frame() -> bxr.geo.Mesh {
     move m.mesh
 }
 
-fn assistant_mesh() -> bxr.geo.Mesh {
-    let m = model(14)
-    m.ball(math.Vec3.ZERO,v(0.11,0.114,0.106),0x748881,SKIN)
-    m.ball(v(0.0,0.067,0.0),v(0.119,0.084,0.116),TEAL,CLOTH)
-    m.cross(v(0.0,0.074,0.117),0.052,PEARL,MATTE)
-    for s in [-1.0f32,1.0] {
-        m.ball(v(0.039*s,0.01,0.096),math.Vec3.splat(0.029),PEARL,ENAMEL)
-        m.ball(v(0.035*s,0.01,0.121),math.Vec3.splat(0.014),BLACK,ENAMEL)
-    }
-    m.box(v(0.0,-0.057,0.083),v(0.174,0.081,0.044),0x469b93,CLOTH,0.018)
-    m.ball(v(0.0,-0.373,-0.032),v(0.261,0.331,0.172),TEAL,CLOTH)
-    move m.mesh
-}
-
-fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round) -> Theatre {
+fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round, bodies: Specimens) -> Theatre {
     let room = r.chart.room
     let p = pal.paint
     let z = math.Vec3.ZERO
-    let _ = w.spawn(w.mesh(architecture(room)),p,z)
-    let _ = w.spawn(w.mesh(machines(room)),p,z)
+    let _ = w.spawn(w.mesh(architecture(room)),pal.fixture,z)
+    let _ = w.spawn(w.mesh(machines(room)),pal.fixture,z)
     let overhead = w.mesh(lamp())
     for s in [-1.0f32,1.0] {
-        let _ = spawn(mut w,overhead,p,v(s*0.553,2.087,-0.965),rz(-0.355*s).mul(rx(-0.395)))
+        let _ = spawn(mut w,overhead,pal.fixture,v(s*0.553,2.087,-0.965),rz(-0.355*s).mul(rx(-0.395)))
     }
     let m = v(-0.661,1.332,-1.064)
     let q = ry(0.435).mul(rx(-0.171))
     let frame = w.mesh(monitor_frame())
-    let _ = spawn(mut w,frame,p,m,q)
+    let _ = spawn(mut w,frame,pal.fixture,m,q)
     let screen = spawn(mut w,pal.display,pal.screen,m.add(q.mul_vec3(v(-0.026,0.009,0.109))),q,v(0.317,0.209,1.0))
     let dashboard = w.spawn(pal.display,pal.console,v(0.0,1.34,-1.2))
     let gurney = w.spawn(w.mesh(gurney(r)),p,z)
-    let muscle = w.spawn(w.mesh(bed(r)),p,z)
+    let muscle = w.spawn(w.mesh(bed(r)),pal.specimen,z)
     let head = w.spawn(w.mesh(patient_head(r)),p,z)
     let leads = w.spawn(w.mesh(life_support()),p,z)
-    let visitor = w.spawn(w.mesh(assistant_mesh()),p,z)
+    let visitor = w.spawn(w.mesh(staff_mesh(3)),p,z)
+    let base = w.spawn(w.mesh(carriage()),pal.fixture,z)
+    let lift = w.spawn(w.mesh(lift_column()),pal.fixture,z)
     let flood = w.spawn(pal.base,pal.quartz,z)
-    let ghost = w.spawn(pal.dot,pal.quartz,z)
+    let ghost = w.spawn(w.mesh(phantasm()),p,z)
     let robot = w.spawn(pal.rod,pal.shine,z)
-    let t = Theatre { gurney,muscle,head,leads,screen,dashboard,flood,visitor,ghost,robot }
+    let t = Theatre { base,lift,gurney,muscle,head,leads,screen,dashboard,flood,visitor,ghost,robot }
     let warning = match room {
         0 => "ST. MERCY  /  OR 01"
         1 => "TRAUMA  /  WALK-INS"
@@ -154,10 +142,7 @@ fn Theatre.new(mut w: bxr.World, pal: Palette, r: Round) -> Theatre {
         t.switches.push(w.spawn(button,pal.shine,z))
         t.signs.push(words(mut w,pal,label,z,0.0136,0xf5ffff))
     }
-    let gallery: u64 = if r.opt.perk(12) > 0.0 { 4 } else { 1 }
-    for i in 0..gallery {
-        let _ = spawn(mut w,w.mesh(assistant_mesh()),p,v(-0.748+0.5*i.to_f32(),1.647,-1.996),ry(0.14))
-    }
+    t.furnish(mut w,pal,r,bodies)
     t
 }
 
@@ -167,6 +152,7 @@ fn Theatre.animate(mut t: Theatre, mut w: bxr.World, b: Bench, r: Round, xr: boo
     let flicker = 0.008 * sine(11.0*r.clock) * shaky
     let power = if incident == 1 { 0.125 + flicker } else { 1.0 + flicker }
     lighting(mut w,b,r.chart.room,power,r.opt.perk(0))
+    t.scenery(mut w,b,r,shaky)
     b.place(mut w,t.gurney,math.Vec3.ZERO)
     let opening = r.skin.spread*(1.0-r.skin.closure)
     let depth = std.f32.clamp(1.0-opening*1.53,0.0,1.0)
@@ -193,14 +179,14 @@ fn Theatre.animate(mut t: Theatre, mut w: bxr.World, b: Bench, r: Round, xr: boo
     visible(mut w,t.dashboard,xr)
     visible(mut w,t.visitor,incident == 11 || incident == 8)
     if incident == 11 || incident == 8 {
-        pose(mut w,t.visitor,v(0.43,1.22+0.085*sine(r.clock*2.6),-1.05),ry(-0.51).mul(rz(0.26)))
+        pose(mut w,t.visitor,v(0.428,1.538+0.066*sine(r.clock*2.6)*shaky,-1.308),ry(-0.51).mul(rz(0.216)).mul(rx(0.377)))
     }
     visible(mut w,t.flood,incident == 7)
     if incident == 7 {
         pose(mut w,t.flood,v(0.0,0.48+0.035*sine(r.clock*3.0),0.0),math.Quat.IDENTITY,v(5.31,1.0,4.96))
     }
     visible(mut w,t.ghost,incident == 9)
-    if incident == 9 { b.place(mut w,t.ghost,v(0.25*sine(r.clock*2.0),0.25,-0.389),ry(r.clock),v(0.11,0.163,0.07)) }
+    if incident == 9 { b.place(mut w,t.ghost,v(0.155*sine(r.clock*2.0)*shaky,0.242+0.041*sine(r.clock*3.1)*shaky,-0.273),ry(0.453*sine(r.clock)).mul(rx(-0.55))) }
     visible(mut w,t.robot,incident == 4)
     if incident == 4 { line(mut w,t.robot,v(0.81,1.52,-1.27),b.world(v(0.231,0.18,-0.138+0.079*sine(r.clock*3.75))),0.027) }
 }

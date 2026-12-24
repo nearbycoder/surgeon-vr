@@ -3,7 +3,7 @@ import {icon} from './icons.js'
 import {toolIcon} from './tools.js'
 import {$,$$,square,targetLabel,incidentAction,response,stationNames,messages,detail,button,task,choicesHTML,toast} from './ui.js'
 import {numberLabel,clock} from './career.js'
-import {trace,scope} from './monitor.js'
+import {trace} from './monitor.js'
 import {audio} from './audio.js'
 
 const vitals=[['Blood','drop',0,3],['Oxygen','pulse',1,1],['Anesthesia','flask',2,2]]
@@ -52,7 +52,7 @@ export class Hud {
         <div class="tray-status"><button id="active-tool" data-cmd="tray"></button><span id="tray-info"></span><div id="extras"></div></div>
         <div id="tools">${instruments.map(t=>`<button data-tool="${t.id}" aria-label="${t.name}" title="${t.name} · ${t.guide}">${toolIcon(t.id)}<span>${t.short}</span></button>`).join('')}</div>
       </div>
-      <canvas id="scanner" width="290" height="220" hidden></canvas>
+      <canvas id="scanner" width="448" height="288" hidden></canvas>
       <div id="perf" hidden></div>`
     $('#view-controls').innerHTML=`${square('plus','add','Magnify')}<span id="zoom-value">1×</span>${square('minus','minus','Zoom out')}
       ${square('left','left','Turn patient left')}${square('right','right','Turn patient right')}${square('home','fit','Reset view')}
@@ -207,7 +207,7 @@ export class Hud {
     put(e['tray-info'],status)
     const sensor=this.g.stage.monitor.sensor(s)
     e.scanner.hidden=sensor<0
-    if(sensor>=0)scope(this.scope,s,sensor,0,0,290,220)
+    if(sensor>=0)this.scope.drawImage(this.g.stage.monitor.canvas,0,0)
     if(s.settings.performance){
       const st=this.g.stage
       put(e.perf,Math.round(st.rate)+' fps · '+st.gl.stats.draws+' draws · '+Math.round(st.gl.stats.triangles/1000)+'k triangles')

@@ -31,6 +31,36 @@ highp float grain(highp vec3 p) {
   return fract((q.x + q.y) * q.z);
 }
 
+// A billboard inside the customs porthole. The eye direction gives the
+// background a little parallax when the player leans around the thick ribs.
+vec3 orbit(highp vec3 pos, highp vec3 view) {
+  highp vec2 p = pos.xy - vec2(0.0,1.354) - view.xy*0.12;
+  highp vec2 grid = p * 34.0;
+  highp float hash = grain(vec3(floor(grid),101.0));
+  highp vec2 jitter = vec2(fract(hash*31.3),fract(hash*119.4));
+  float point = (1.0-smoothstep(0.018,0.093,length(fract(grid)-jitter)))*step(0.81,hash);
+  float haze = sin(p.y*5.2-1.5*p.x+sin(p.x*5.0+p.y*7.0));
+  vec3 bg = mix(vec3(0.0015,0.005,0.029),vec3(0.081,0.026,0.21),haze*0.35+0.45);
+  bg += vec3(0.81,0.94,1.0) * point;
+  highp vec2 d = p-vec2(0.12,0.146);
+  d = mat2(0.926,-0.378,0.378,0.926)*d;
+  highp float rad = length(d);
+  highp float belt = length(d*vec2(1.0,5.85));
+  float ring = smoothstep(0.48,0.49,belt)*(1.0-smoothstep(0.785,0.79,belt));
+  ring *= 0.49+0.23*cos(belt*101.0)+0.19*cos(belt*62.0);
+  if (rad<0.404) {
+    vec3 n = vec3(d,sqrt(max(0.0,0.404*0.404-rad*rad)))/0.404;
+    float cloud = 0.49 + 0.23*sin(d.y*74.0+2.0*n.z) + 0.19*cos(d.y*128.0+sin(d.x*9.6));
+    vec3 soil = mix(vec3(0.15,0.06,0.57),vec3(0.42,0.78,1.16),cloud);
+    bg = soil*(0.038+0.96*max(0.0,dot(n,vec3(0.661,0.712,0.213))));
+    bg += pow(1.0-n.z,2.3)*vec3(0.16,0.52,0.83);
+    if(d.y>0.0)ring=0.0;
+  } else {
+    bg += vec3(0.032,0.072,0.11)*exp(-32.0*(rad-0.404));
+  }
+  return bg + ring*vec3(0.82,0.57,0.49);
+}
+
 vec3 theatre(vec3 n, vec3 v) {
   int f = int(v_finish.x);
   vec3 base = v_paint.rgb;
@@ -56,6 +86,7 @@ vec3 theatre(vec3 n, vec3 v) {
   vec3 bounce = vec3(0.18,0.003,0.008)*spill / (1.0+pow(abs(v_place.x-0.73),2.0)*1.6);
   bounce += vec3(0.004,0.075,0.085)*max(-n.x,0.0);
   float wet = 0.0;
+  if(f == 15) return orbit(v_place,v);
   if(f == 3) return base * (1.7 + 0.55*e_sun_color.g);
   if(f == 8) return base * (0.34 + e_sun_color.g*3.5);
   if(f == 1) { shine = 0.18; gloss = 72.0; }
@@ -146,6 +177,13 @@ vec3 theatre(vec3 n, vec3 v) {
   }
   vec3 illum = e_sun_color.rgb*(0.015 + 0.36*max(nl,0.0)) + skyfill*0.35 + bounce;
   illum += bulbs * (0.027 + 0.76 * max(0.0,dot(n,light)));
+  // A strip runs behind the observation window and each medicine rack.
+  // Their broad pools of light fill the recesses between the ceiling lamps.
+  float farWard = smoothstep(0.6,1.45,-v_place.z);
+  float ceiling = max(0.0,n.y*0.61+n.z*0.63+0.24);
+  float lightBar = 1.0/(1.0+3.8*abs(v_place.y-1.89));
+  illum += farWard*ceiling*(e_sun_color.rgb*0.72 + 1.38*e_horizon.rgb)*lightBar;
+  illum += vec3(0.03,0.15,0.145)*max(0.0,-n.y)*farWard*e_sun_color.g;
   vec3 c = base * ao * illum;
   // A little contact falloff below the field and under the edge of a pan.
   if(f == 7 && spot > 0.28) {

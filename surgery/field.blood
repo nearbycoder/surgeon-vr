@@ -24,6 +24,8 @@ fn Bench.place(b: Bench, mut w: bxr.World, e: bxr.Entity, pos: math.Vec3, rot: m
 @derive(Copy)
 struct Palette {
     paint: bxr.MaterialId
+    fixture: bxr.MaterialId
+    specimen: bxr.MaterialId
     pen: bxr.ui.Pen
     ink: bxr.MaterialId
     shine: bxr.MaterialId
@@ -65,12 +67,14 @@ fn Palette.new(mut w: bxr.World) -> Palette {
     bolt.box(v(0.0,0.0045,0.0),v(0.012,0.001,0.002),BLACK)
     bolt.box(v(0.0,0.0047,0.0),v(0.002,0.001,0.012),BLACK)
     Palette {
-        paint: w.material(bxr.Material { shade: bxr.abi.SHADE_WARD })
+        paint: w.material(bxr.Material { shade: bxr.abi.SHADE_WARD, flags: bxr.abi.MATF_CASTER })
+        fixture: w.material(bxr.Material { shade: bxr.abi.SHADE_WARD })
+        specimen: w.material(bxr.Material { shade: bxr.abi.SHADE_WARD, flags: bxr.abi.MATF_PROBE | bxr.abi.MATF_CASTER })
         pen: bxr.ui.Pen.new(mut w)
         ink: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: one.scale(4.0) })
         shine: w.material(bxr.Material { color: one, roughness: 0.28, metallic: 0.22 })
-        blood: w.material(bxr.Material { shade: bxr.abi.SHADE_BLOOD })
-        splash: w.material(bxr.Material { shade: bxr.abi.SHADE_SPLASH, flags: blend | bxr.abi.MATF_TWO_SIDED })
+        blood: w.material(bxr.Material { shade: bxr.abi.SHADE_BLOOD, flags: bxr.abi.MATF_PROBE })
+        splash: w.material(bxr.Material { shade: bxr.abi.SHADE_SPLASH, flags: bxr.abi.MATF_PROBE | blend | bxr.abi.MATF_TWO_SIDED })
         shade: w.material(bxr.Material { shade: bxr.abi.SHADE_CONTACT, flags: blend, color: zero, opacity: 0.88 })
         shadow: w.material(bxr.Material { shade: bxr.abi.SHADE_CONTACT, flags: blend | bxr.abi.MATF_ADDITIVE, opacity: 0.49 })
         strand: w.material(bxr.Material { color: v(0.023,0.05,0.066), roughness: 0.48 })

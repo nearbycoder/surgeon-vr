@@ -1,0 +1,86 @@
+/// Seated characters look toward the table. Their clipboards hide the fact
+/// that nobody in the building has ever completed the first aid course.
+namespace surgery
+
+fn staff_mesh(variant: u32) -> bxr.geo.Mesh {
+    let m = model(9)
+    let fabric: u32 = match variant {
+        1 => 0x4085b9
+        2 => 0xe9e3d5
+        3 => 0x974258
+        _ => 0x35a698
+    }
+    let face: u32 = match variant {
+        1 => 0x975e45
+        2 => 0xefb084
+        3 => 0xd9946e
+        _ => 0x74b998
+    }
+    let mask: u32 = if variant == 2 { 0x19777c } else { 0x95ded5 }
+    let glove: u32 = 0x56b4be
+    let eyes: f32 = if variant == 0 { 0.034 } else { 0.027 }
+    let zero = math.Vec3.ZERO
+    m.ball(zero,v(0.098,0.132,0.107),face,MATTE,math.Quat.IDENTITY,13)
+    m.ball(v(0.0,0.086,-0.003),v(0.115,0.082,0.119),fabric,CLOTH)
+    m.drum(v(0.0,0.064,-0.004),0.115,0.029,fabric,ENAMEL)
+    m.cross(v(0.0,0.098,0.119),0.052,if variant == 2 { TEAL } else { PEARL },MATTE)
+    m.box(v(0.0,-0.058,0.09),v(0.171,0.085,0.051),mask,CLOTH,0.017)
+    for j in 0..3u64 {
+        m.box(v(0.0,-0.037-0.018*j.to_f32(),0.117),v(0.136,0.005,0.006),0x468989,CLOTH)
+    }
+    m.rod(v(0.0,-0.05,0.0),v(0.0,-0.21,-0.028),0.057,face)
+    m.taper(v(0.0,-0.708,-0.061),v(0.0,-0.239,-0.033),0.166,0.158,fabric,CLOTH)
+    m.ball(v(0.0,-0.232,-0.039),v(0.209,0.098,0.149),fabric,CLOTH)
+    m.hoop(v(0.0,-0.15,-0.031),0.085,0.018,mask,CLOTH,rx(0.124),9)
+    m.arc(v(-0.052,-0.144,0.044),v(-0.174,-0.371,0.161),v(-0.009,-0.463,0.132),0.008,NIGHT,GRIP)
+    m.drum(v(-0.009,-0.463,0.132),0.026,0.021,SILVER,METAL,rx(HALF_PI))
+    m.box(v(0.086,-0.287,0.093),v(0.071,0.048,0.011),PEARL,ENAMEL,0.004)
+    m.box(v(0.087,-0.278,0.1),v(0.051,0.008,0.004),NIGHT)
+    for side in [-1.0f32,1.0] {
+        let s = side
+        let eye = v(0.041*s,0.017,0.098)
+        m.ball(eye,math.Vec3.splat(eyes),PEARL,ENAMEL)
+        m.ball(eye.add(v(-0.004*s,-0.006,eyes*0.87)),math.Vec3.splat(eyes*0.54),BLACK,ENAMEL)
+        m.ball(eye.add(v(-0.009*s,-0.001,eyes*1.35)),math.Vec3.splat(0.004),PEARL,LED,math.Quat.IDENTITY,6)
+        m.box(v(0.045*s,0.049,0.104),v(0.058,0.009,0.009),NIGHT,MATTE,0.002,rz(if variant == 2 { -0.24*s } else { s*0.139 }))
+        m.ball(v(s*0.101,-0.008,-0.01),v(0.019,0.032,0.021),face)
+        m.rod(v(0.078*s,-0.025,0.096),v(0.105*s,0.017,-0.012),0.004,mask)
+        let elbow = v(0.205*s,-0.446,0.075)
+        let wrist = v(s*0.119,-0.414,0.227)
+        m.rod(v(0.151*s,-0.221,-0.033),elbow,0.063,fabric,CLOTH)
+        m.ball(elbow,math.Vec3.splat(0.064),fabric,CLOTH)
+        m.taper(elbow,wrist,0.066,0.034,mask,CLOTH)
+        m.ball(wrist,v(0.043,0.061,0.043),glove,LATEX)
+        for k in 0..3u64 {
+            let y = -0.429+k.to_f32()*0.0193
+            m.rod(v(s*0.143,y,0.249),v(s*0.083,y,0.273),0.0106,glove,LATEX,7)
+        }
+        m.rod(v(0.081*s,-0.657,-0.061),v(0.109*s,-1.536,-0.064),0.077,TEAL,CLOTH)
+        m.ball(v(0.102*s,-1.568,0.0),v(0.087,0.069,0.146),PEARL,ENAMEL)
+    }
+    m.box(v(0.0,-0.373,0.237),v(0.232,0.263,0.027),0x342521,ENAMEL,0.009,rx(-0.172))
+    m.box(v(0.0,-0.265,0.237),v(0.091,0.052,0.022),SILVER,METAL,0.005,rx(-0.172))
+    m.box(v(0.0,-0.378,0.258),v(0.119,0.068,0.008),AMBER,MATTE,0.002,rx(-0.172))
+    m.box(v(0.0,-0.38,0.266),v(0.079,0.007,0.003),NIGHT)
+    move m.mesh
+}
+
+fn phantasm() -> bxr.geo.Mesh {
+    let m = model(14)
+    let mist: u32 = 0xb6ffee
+    m.ball(math.Vec3.ZERO,v(0.064,0.084,0.064),mist,LIGHT)
+    m.taper(v(0.0,-0.123,0.0),v(0.0,-0.023,0.0),0.081,0.061,mist,LIGHT)
+    for i in 0..8u64 {
+        let p = radial(TAU*i.to_f32()/8.0,0.057,-0.122)
+        m.ball(p,v(0.026,0.043+0.017*sine(i.to_f32()*2.6),0.026),mist,LIGHT)
+    }
+    for s in [-1.0f32,1.0] {
+        m.ball(v(0.027*s,0.038,0.048),v(0.017,0.022,0.014),BLACK)
+        m.ball(v(0.026*s,0.042,0.061),v(0.004,0.009,0.004),MINT,LED)
+        m.arc(v(s*0.051,-0.031,0.0),v(s*0.097,-0.045,0.02),v(s*0.106,0.014,0.007),0.017,mist,LIGHT)
+    }
+    m.ball(v(0.0,-0.004,0.063),v(0.011,0.022,0.008),NIGHT)
+    m.drum(v(0.0,0.075,0.0),0.057,0.034,PEARL,ENAMEL,rz(0.2))
+    m.cross(v(0.0,0.077,0.059),0.032,TEAL,LED)
+    move m.mesh
+}

@@ -54,8 +54,10 @@ export class Stage {
   draw(time,xrFrame,xrPose) {
     const {sim:s,gl}=this
     s.x.sync(gl);s.refresh()
-    if(!s.commands[37] && this.monitor.draw(s,time))gl.setTexture(9,this.monitor.canvas)
-    gl.begin(s.x)
+    // Lower the shadow budget first when the headset asks for cheaper frames.
+    const quality=Math.max(0,s.settings.quality-(xrFrame?this.pressure||0:0))
+    gl.begin(s.x,s.commands[37]?0:[0,512,1024][quality],s.get('zoom'))
+    if(!s.commands[37] && this.monitor.draw(s,time,false,gl))gl.setTexture(9,this.monitor.canvas)
     if(xrFrame) gl.drawXR(s.x,xrFrame,xrPose)
     else gl.drawFlat(s.x)
     this.frames++

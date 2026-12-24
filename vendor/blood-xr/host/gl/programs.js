@@ -70,6 +70,11 @@ export class Programs {
         gl.useProgram(program);
         gl.uniform1i(noise, 1);
       }
+      const shadow = gl.getUniformLocation(program, 'u_surgical');
+      if (shadow) {
+        gl.useProgram(program);
+        gl.uniform1i(shadow, 2);
+      }
       entry.ready = program;
     } else if (!gl.isContextLost()) {
       const log = [vertex, fragment].map((s) => gl.getShaderInfoLog(s)).concat(gl.getProgramInfoLog(program));

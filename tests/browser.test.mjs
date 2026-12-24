@@ -106,6 +106,35 @@ test('sandbox supplies, triggerable events, pause, restart and entrance',async t
   assert.ok(await p.locator('#lobby').isVisible())
 })
 
+test('live inspection camera follows the right probe and hands the monitor back on release',async t=>{
+  const p=await web.page(t,{url:'play.html?mode=2&case=duck'})
+  await start(p)
+  await p.locator('#tools [data-tool="11"]').click()
+  const aim=async x=>p.mouse.move(...await p.evaluate(x=>{
+    const s=game.stage.sim,b=game.stage.canvas.getBoundingClientRect()
+    const [u,v]=s.camera.project(x,.068,0,s.settings)
+    return [b.left+u*b.width,b.top+v*b.height]
+  },x))
+  const image=()=>p.evaluate(()=>{
+    const {c}=game.stage.monitor
+    const data=c.getImageData(150,90,148,132).data
+    let r=0,g=0,b=0
+    for(let i=0;i<data.length;i+=4){r+=data[i];g+=data[i+1];b+=data[i+2]}
+    return [r,g,b].map(n=>n*4/data.length)
+  })
+  await aim(0);await p.mouse.down()
+  await p.waitForFunction(()=>game.stage.monitor.captures>=2)
+  const duck=await image()
+  await aim(.127)
+  await p.waitForFunction(()=>game.stage.sim.state[76]>.119)
+  await p.waitForFunction(n=>game.stage.monitor.captures>n,await p.evaluate(()=>game.stage.monitor.captures))
+  const wall=await image()
+  assert.ok(duck[1]>wall[1]+8,'the yellow duck leaves the lens as it crosses the muscle wall')
+  assert.equal(await p.evaluate(()=>game.stage.gl.gl.getError()),0)
+  await p.mouse.up()
+  await p.locator('#scanner').waitFor({state:'hidden'})
+})
+
 test('co-op has two independently held tools and can change the partner tool',async t=>{
   const p=await web.page(t,{url:'play.html?mode=11&case=duck'})
   await start(p)

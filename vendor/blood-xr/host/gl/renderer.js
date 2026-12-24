@@ -14,6 +14,7 @@ import {
 import { isSurface } from './surfaces.js';
 import { createTarget, multiviewSupport } from './targets.js';
 import { Textures } from './textures.js';
+import { LampMap } from './lamp.js';
 import { GpuTimer } from './timer.js';
 
 // Frames in flight. Writing to a buffer the GPU is still reading would stall or make the driver copy
@@ -89,7 +90,7 @@ export class GLRenderer {
     this.table = new Float32Array(SLOTS * MATERIAL_FLOATS);
     this.keys = new Int32Array(SLOTS);
     this.blends = new Uint8Array(SLOTS);
-    this.flags = new Uint8Array(SLOTS);
+    this.flags = new Uint16Array(SLOTS);
     this.textureIds = new Int32Array(SLOTS);
     this.frameData = new Float32Array(FRAME_FLOATS);
     this.clear = new Float32Array(3);
@@ -113,6 +114,7 @@ export class GLRenderer {
     this.multiviewMsaa = support?.msaa ?? false;
     this.baseInstance = gl.getExtension('WEBGL_draw_instanced_base_vertex_base_instance');
     this.programs = new Programs(gl);
+    this.lampMap = new LampMap(gl);
     this.timer = new GpuTimer(gl);
     this.instances = Array.from({ length: RING }, () => gl.createBuffer());
     this.instanceBytes = new Int32Array(RING);
@@ -315,7 +317,7 @@ export class GLRenderer {
   // ── Frame ────────────────────────────────────────────────────────────────────────────────────
 
   /** Uploads this frame's instances once, however many views follow. */
-  begin(x) {
+  begin(x, shadowSize = 0, zoom = 1) {
     if (this.lost) return;
     const { gl } = this;
     // Between two worlds there is no fog to follow: that would compile everything again without it.
@@ -330,6 +332,7 @@ export class GLRenderer {
       gl.bufferData(gl.ARRAY_BUFFER, x.inst.byteLength, gl.DYNAMIC_DRAW);
     }
     if (used > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, x.inst, 0, used);
+    this.lampMap.draw(this, x, slot, shadowSize, zoom);
     const { overlay } = this;
     if (!overlay) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayInstances[slot]);
@@ -338,6 +341,30 @@ export class GLRenderer {
       gl.bufferData(gl.ARRAY_BUFFER, overlay.inst.byteLength, gl.DYNAMIC_DRAW);
     }
     if (overlay.instanceCount > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, overlay.inst, 0, overlay.instanceCount * abi.INSTANCE_STRIDE);
+  }
+
+  /**
+   * Render a small inspection camera before the main pass. The caller can
+   * copy this rectangle directly into a 2D instrument display. The eye
+   * buffers and XR frame stay private to the compositor. The instance ring,
+   * deformation streams and material table are shared with the main pass.
+   */
+  drawInset(x, input, size, mask) {
+    if (this.lost) return 0;
+    const { gl } = this;
+    size = Math.min(gl.drawingBufferHeight, gl.drawingBufferWidth, size);
+    if (size < 1) return 0;
+    this.#upload(x, 1, false, input);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, gl.drawingBufferHeight - size, size, size);
+    this.#start(size);
+    gl.bindBufferRange(gl.UNIFORM_BUFFER, BLOCK_VIEWS, this.frames[this.#slot], 0, VIEW_FLOATS * 4);
+    const { draws } = x;
+    const count = x.out[abi.OUT_DRAWS];
+    if (this.#draws(draws, count, 0, false, 0, mask)) this.#draws(draws, count, 0, true, 0, mask);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(null);
+    return size;
   }
 
   /** Draws view 0 to the canvas. */
@@ -397,14 +424,16 @@ export class GLRenderer {
   }
 
   /** Writes the cameras and environment, and binds them. */
-  #upload(x, views, swapped) {
+  #upload(x, views, swapped, input = x.input) {
     const { gl, frameData } = this;
     const first = swapped && views === 2 ? 1 : 0;
-    writeView(frameData, 0, x.input, first);
+    writeView(frameData, 0, input, first);
     // A lone view fills both layers, so an array target never shows a stale eye.
-    writeView(frameData, VIEW_FLOATS, x.input, views === 2 ? 1 - first : 0);
+    writeView(frameData, VIEW_FLOATS, input, views === 2 ? 1 - first : 0);
     frameData.copyWithin(SECOND_VIEW_AT / 4, VIEW_FLOATS, VIEW_FLOATS * 2);
     writeEnv(frameData, ENV_AT / 4, x.env, this.#fog !== 0, x.input[abi.IN_TIME]);
+    frameData[ENV_AT / 4 + 15] = this.lampMap.texel;
+    frameData[ENV_AT / 4 + 19] = this.lampMap.scale;
     const h = abi.ENV_SKY_HORIZON;
     for (let i = 0; i < 3; i++) this.clear[i] = this.#seeThrough ? 0 : encode(x.env[h + i] * x.env[abi.ENV_EXPOSURE]);
     const buffer = this.frames[this.#slot];
@@ -414,7 +443,7 @@ export class GLRenderer {
   }
 
   // Other code shares this context (the page, a compositor), so a pass assumes nothing about state.
-  #start() {
+  #start(inset = 0) {
     const { gl, stats, clear } = this;
     this.#program = this.#vao = this.#texture = this.#cull = null;
     this.#blend = this.#material = -1;
@@ -428,10 +457,16 @@ export class GLRenderer {
     gl.colorMask(true, true, true, true);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
+    this.lampMap.bind();
     this.textures.bindNoise();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances[this.#slot]);
     gl.clearColor(clear[0], clear[1], clear[2], this.#seeThrough ? 0 : 1);
+    if (inset) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, gl.drawingBufferHeight - inset, inset, inset);
+      gl.clearColor(0.079, 0.006, 0.015, 1);
+    }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
 
@@ -467,7 +502,7 @@ export class GLRenderer {
    * Submits the solid or the blended ones of a list of draws. Returns whether any blended ones were seen.
    * `base` is where the list's materials start, which also says whose it is.
    */
-  #draws(draws, count, base, wantBlended, multiview) {
+  #draws(draws, count, base, wantBlended, multiview, mask = 0) {
     const { gl, stats, blends, baseInstance } = this;
     const meshes = base ? this.overlayMeshes : this.meshes;
     const materials = base ? base + this.#overlayCount : this.#count;
@@ -475,7 +510,7 @@ export class GLRenderer {
     let blended = false;
     for (let i = 0, d = 0; i < count; i++, d += abi.DRAW_STRIDE) {
       const material = draws[d + abi.DRAW_MATERIAL] + base;
-      if (material >= materials) continue;
+      if (material >= materials || (mask && !(this.flags[material] & mask))) continue;
       if ((blends[material] !== SOLID) !== wantBlended) {
         blended = true;
         continue;

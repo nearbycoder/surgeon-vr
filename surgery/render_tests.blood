@@ -15,8 +15,8 @@ test "operating theatre builds with streaming skin and organs" {
     let r = Round.new(Options {})
     let bench = Bench {}
     let pal = Palette.new(mut w)
-    let scene = Theatre.new(mut w,pal,r)
     let bodies = Specimens.new(mut w,pal,r)
+    let scene = Theatre.new(mut w,pal,r,bodies)
     scene.animate(mut w,bench,r,false)
     bodies.animate(mut w,r,bench)
     assert w.count() > 24 && w.material_count() < 128

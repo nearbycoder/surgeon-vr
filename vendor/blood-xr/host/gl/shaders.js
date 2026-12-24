@@ -3,6 +3,7 @@ import { theatreVertex, paintVertex, theatreFragment } from './theatre.js';
 // branches on what its material is. `programSource(key)` turns a key into source.
 import * as abi from '../abi.js';
 import { BEAM_VERTEX, SURFACE_IN, SURFACE_OUT, isSurface, surfaceSource } from './surfaces.js';
+import { lampGLSL } from './lamp.js';
 import { GORE_FRAGMENT, GORE_VERTEX_MAIN, GORE_VERTEX_OUT } from './gore.js';
 
 /** The low three bits of a key hold `SHADE_*`, or this for the sky, which no material may use. */
@@ -115,6 +116,7 @@ out highp vec4 v_made;     // a place on the model in metres, and how much light
 out mediump vec4 v_facing; // where it faces there, and the axis of the grain
 #endif
 #ifdef GORE
+out highp vec3 v_shadow_at;
 ${GORE_VERTEX_OUT}
 #endif
 
@@ -205,6 +207,7 @@ void main() {
   v_uv = a_uv;
 #endif
 #ifdef GORE
+v_shadow_at = world;
 ${GORE_VERTEX_MAIN}
 #endif
 ${paintVertex}
@@ -520,8 +523,10 @@ highp vec4 relief(highp vec3 p) {
 #endif
 
 #ifdef GORE
+in highp vec3 v_shadow_at;
 ${GORE_FRAGMENT}
 #endif
+${lampGLSL}
 ${theatreFragment}
 
 #if SHADE == TEXT
@@ -664,21 +669,22 @@ void main() {
   }
 #elif SHADE == WARD
   c = theatre(n, v) * v_color.rgb;
+  if (v_finish.x!=3.0 && v_finish.x!=8.0) c *= castShade(v_place);
 #elif SHADE == CONTACT
   highp vec2 offset = 2.0 * v_uv - 1.0;
   alpha *= 1.0 - smoothstep(0.0,1.0, dot(offset,offset));
 #elif SHADE == FLESH
-  c = flesh(n, v, v_uv, gl_FrontFacing);
+  c = flesh(n, v, v_uv, gl_FrontFacing) * castShade(v_shadow_at);
 #elif SHADE == TILE
   c = tiled(n, v, v_uv, dist);
 #elif SHADE == SPLASH
   vec4 drop = splash(n, v, v_uv, dist);
-  c = drop.rgb;
+  c = drop.rgb * castShade(v_shadow_at);
   alpha = drop.a;
 #elif SHADE == STEEL
   c = steel(gl_FrontFacing ? n : -n, v, v_uv);
 #elif SHADE == BLOOD
-  c = blood(n, v);
+  c = blood(n, v) * castShade(v_shadow_at);
 #elif SHADE == GLOW
   float facing = clamp(dot(n, v), 0.001, 1.0);
   c *= (0.45 + m_params.x * pow(1.0 - facing, m_params.y)) * pow(facing, m_params.z);

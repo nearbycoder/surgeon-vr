@@ -139,6 +139,7 @@ export class Immersive {
       }
       if(g.transition||this.xr.ended)return
       if(this.board.draw(now*.001))stage.gl.setTexture(10,this.board.canvas)
+      stage.pressure=Math.min(2,this.quality.level)
       stage.draw(now*.001,frame,pose)
     }catch(err){
       this.production=false;this.end()

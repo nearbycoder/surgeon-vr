@@ -468,6 +468,10 @@ pub const MATF_CUT: u32 = 64
 /// `bxr.geo.soft_box` and `bxr.geo.soft_rod` are: its corners sit on the edge of a unit cube, and its
 /// normals say which way the rounding swells. Half the smallest side is the most a radius can be.
 pub const MATF_ROUND: u32 = 4096
+/// Vital Error extension. Include this surface in a secondary probe view.
+pub const MATF_PROBE: u32 = 8192
+/// Can cast a shadow on the operating field under the surgical lamp.
+pub const MATF_CASTER: u32 = 16384
 
 // ── Environment (f32 words), written every frame ───────────────────────────────────────────────
 // The host paints the sky from this block by itself, except in AR, where the room is the sky.

@@ -39,23 +39,17 @@ fn architecture(room: u32) -> bxr.geo.Mesh {
             m.rod(v(-2.47,y,2.358*s),v(2.47,y,2.358*s),0.037,cc,METAL)
         }
     }
-    m.box(v(0.0,1.785,-2.382),v(2.214,1.244,0.16),dark,METAL,0.042)
-    m.box(v(0.0,1.79,-2.289),v(2.123,1.148,0.027),0x10252c,ENAMEL)
-    for i in 0..4u64 {
-        let x = (i.to_f32()-1.5)*0.50
-        m.box(v(x,1.78,-2.268),v(0.482,1.068,0.019),0x19353c,METAL)
-        m.box(v(x,2.219,-2.253),v(0.369,0.024,0.009),0x8ccccf,LED)
-        for k in 0..5u64 {
-            m.box(v(x,1.58+k.to_f32()*0.083,-2.254),v(0.442,0.029,0.021),0x234047,METAL)
-        }
-    }
+    department(mut m,room)
     m.box(v(0.0,2.566,-2.34),v(1.809,0.244,0.106),NIGHT,MATTE,0.024)
     m.cross(v(-0.738,2.566,-2.282),0.136,RED_INK,LED)
     m.box(v(0.0,2.435,2.354),v(1.007,0.213,0.061),0x114936,LED,0.018)
-    // The table lowers into its column. An X-shaped base leaves chair room.
-    m.box(v(0.0,0.069,-0.49),v(0.58,0.12,1.33),0x333e48,ENAMEL,0.04)
-    m.box(v(0.0,0.36,-0.482),v(0.302,0.63,0.52),0x688487,METAL,0.044)
-    for i in 0..9u64 { m.box(v(0.0,0.33+0.049*i.to_f32(),-0.48),v(0.358,0.03,0.54),NIGHT,MATTE,0.013) }
+    // The adjustable lift and table are attached to the same carriage.
+    for s in [-1.0f32,1.0] {
+        m.box(v(2.044*s,1.218,0.053),v(0.034,0.051,2.816),0x528381,LED)
+        for z in [-1.32f32,1.421] {
+            m.box(v(1.906*s,1.13,z),v(0.314,0.053,0.054),NIGHT,METAL)
+        }
+    }
     move m.mesh
 }
 

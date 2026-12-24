@@ -30,7 +30,8 @@ fn Specimens.new(mut w: bxr.World, pal: Palette, r: Round) -> Specimens {
     for id in 0..PART_COUNT {
         let k = kind(id)
         let soft = organic(k.form)
-        let required = r.opt.mode == SANDBOX || r.opt.demo
+        let display = r.chart.room == 2 && (id == ITEM_HEART || id == ITEM_BRAIN || id == ITEM_EYE)
+        let required = r.opt.mode == SANDBOX || r.opt.demo || display
         for j in 0..9u64 { if r.chart.layout[j] == id { required = true } }
         for j in 0..r.chart.count.to_u64() { if unpack(r.chart.steps[j]).item == id { required = true } }
         if !required {
@@ -40,13 +41,13 @@ fn Specimens.new(mut w: bxr.World, pal: Palette, r: Round) -> Specimens {
             continue
         }
         let geom = if soft { organ(k.form,r.opt.quality) } else { prop(id) }
-        let mat = pal.paint
+        let mat = pal.specimen
         if soft {
             let base = rgb(k.color)
             let accent = if k.form == FORM_HEART { v(0.74,0.062,0.068) } else if k.form == FORM_GROWTH { v(0.88,0.28,0.12) } else { base.scale(1.32) }
             mat = w.material(bxr.Material {
                 shade: bxr.abi.SHADE_FLESH
-                flags: bxr.abi.MATF_TWO_SIDED
+                flags: bxr.abi.MATF_TWO_SIDED | bxr.abi.MATF_PROBE | bxr.abi.MATF_CASTER
                 color: base
                 emissive: accent
                 params: math.Vec4.new(flesh_kind(k.form).to_f32(),0.55,if id == ITEM_NOVA { 0.54 } else { 0.012 },0.0)
@@ -63,11 +64,11 @@ fn Specimens.new(mut w: bxr.World, pal: Palette, r: Round) -> Specimens {
     for _ in 0..anatomy.SLOTS { s.streams.push(w.stream_mesh(std.num.max(1,maxv),std.num.max(3,maxi),2.2)) }
     s.body = pool(mut w,pal.dot,pal.shine,anatomy.SLOTS)
     s.shadows = pool(mut w,pal.base,pal.shade,anatomy.SLOTS)
-    s.bolts = pool(mut w,pal.screw,pal.paint,18)
-    s.clasps = pool(mut w,pal.stitch,pal.paint,27)
+    s.bolts = pool(mut w,pal.screw,pal.specimen,18)
+    s.clasps = pool(mut w,pal.stitch,pal.specimen,27)
     s.repair = pool(mut w,pal.ring,pal.shine,9)
     s.lines = pool(mut w,pal.rod,pal.strand,16)
-    s.dots = pool(mut w,pal.stitch,pal.paint,16)
+    s.dots = pool(mut w,pal.stitch,pal.specimen,16)
     s
 }
 
