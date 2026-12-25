@@ -45,6 +45,7 @@ struct Game {
     screen_size: math.Vec3 = math.Vec3.ONE
     pull: f32 = -1.0
     contact: [bool;2] = [false;2]
+    below: [bool;2] = [false;2]
     fit: Fit = Fit {}
     rail_near: bool = false
     gaze: math.Vec3 = math.Vec3 { x:0.0,y:0.0,z:-1.0 }
@@ -157,6 +158,7 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
         g.reach = [Reach {};2]
         g.pull = -1.0
         g.contact = [false;2]
+        g.below = [false;2]
         g.bench.desk = math.Vec3.ZERO
         g.cards.hide(mut w)
     }
@@ -183,7 +185,8 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
     g.theatre.face.animate(mut w,g.round,g.bench,if g.xr { g.eye } else { f.head.pos },sat(g.controls[47]),f.dt)
     g.specimens.animate(mut w,g.round,g.bench)
     g.effects.liquid(mut w,g.round,g.bench)
-    g.effects.guide(mut w,g.round,g.bench,g.controls[36] > 0.0)
+    let chart = g.lesson.working(g.round.target.action)
+    g.effects.guide(mut w,g.round,g.bench,g.controls[36] > 0.0 && chart)
     g.scrub(mut w,f.dt)
     g.draw_tools(mut w,f.dt)
     g.demonstrate(mut w,f.dt)
@@ -199,6 +202,10 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) {
 fn Game.physical(mut g: Game, on: bool) {
     if g.round.physical == on { return }
     g.round.physical = on
+    g.armed = [0.0;2]
+    g.letting = [0.0;2]
+    g.contact = [false;2]
+    g.below = [false;2]
     for i in 0..2u64 {
         g.round.cancel_grab(i.to_u32())
         g.round.hands[i].tool = if on { BARE } else if (i == 0) == g.round.opt.left || g.round.opt.mode == COOP { tool_for(g.round.target.action) } else { OP_LIFT }

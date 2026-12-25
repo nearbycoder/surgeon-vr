@@ -133,7 +133,7 @@ export class Board {
       this.rect(x,496,364,16,'#1a3335');this.rect(x,496,364*Math.min(1,a[i]/100),16,low?amber:vital[i])
     })
     const y=lesson?524:556,h=lesson?30:20
-    if(lesson)for(let i=0;i<18;i++)this.rect(44+i*64.8,y,57,h,i<p.share*18-.01?mint:i===a[348]-1?amber:'#1a3335')
+    if(lesson)for(let i=0;i<p.count;i++)this.rect(44+i*1168/p.count,y,1168/p.count-8,h,i<p.share*p.count-.01?mint:i===p.index-1?amber:'#1a3335')
     else{this.rect(44,y,1160,h,'#1a3335');this.rect(44,y,1160*Math.min(1,p.share),h,mint)}
   }
   // Only for pointing play. With hands, tools come from the nurse and the racks.

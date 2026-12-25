@@ -52,6 +52,37 @@ test('hospital website, live models, records, ads and direct play links',async t
   assert.ok(await widthOk(p))
 })
 
+test('flat orientation teaches the five tasks without claiming a career discharge',async t=>{
+  const p=await web.page(t,{width:1024,height:720})
+  await p.locator('#admit [data-cmd=orientation]').click()
+  await p.waitForFunction(()=>game.input.live)
+  assert.equal(await p.locator('.case-head strong').textContent(),'Orientation')
+  await p.locator('.case-head').click()
+  assert.equal(await p.locator('#dialog .steps li').count(),5)
+  await p.getByRole('button',{name:'Resume'}).click()
+  for(let step=0;step<5;step++){
+    if(step===4){
+      await p.locator('#incident').click()
+      await p.waitForFunction(()=>!game.stage.sim.get('incident'))
+    }
+    const count=await state(p,'nodes')
+    await p.mouse.move(...await focus(p));await p.mouse.down()
+    for(let n=1;n<count;n++){
+      await p.waitForFunction(n=>game.stage.sim.get('node')===n,n)
+      await p.mouse.move(...await focus(p),{steps:4})
+    }
+    if(step===2)await p.mouse.up()
+    await p.waitForFunction(step=>game.stage.sim.get('progress')>step,step)
+    if(step!==2)await p.mouse.up()
+  }
+  await p.getByText('Orientation complete',{exact:true}).waitFor()
+  assert.doesNotMatch(await p.locator('#dialog').innerText(),/discharge|\$|REP\b/i)
+  assert.deepEqual(await p.evaluate(()=>[game.save.data.wins,game.save.data.cash,game.save.data.oriented]),[0,0,false])
+  await p.getByRole('button',{name:'Start career'}).click()
+  await p.waitForFunction(()=>game.input.live&&!game.stage.sim.options.lesson)
+  assert.equal(await state(p,'length'),3)
+})
+
 for(const touch of [false,true])test((touch?'Touch':'Mouse')+' completes a full case and persists earnings',async t=>{
   const p=await web.page(t,touch?{width:390,height:844,touch:true,scale:1}:{width:1200,height:760})
   assert.ok(await widthOk(p))

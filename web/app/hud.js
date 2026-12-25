@@ -95,8 +95,8 @@ export class Hud {
   refresh(){
     this.last=-1;this.next=0;this.lastTool=-1;this.lastIncident=-1
     const o=this.s.options,team=o.mode===11
-    $('.case-head strong').textContent=cases[o.id].name
-    $('.case-head small').textContent=modes[o.mode].name+([1,3].includes(o.mode)?' '+numberLabel(o.shift+1):'')
+    $('.case-head strong').textContent=o.lesson?'Orientation':cases[o.id].name
+    $('.case-head small').textContent=o.lesson?'Practice':modes[o.mode].name+([1,3].includes(o.mode)?' '+numberLabel(o.shift+1):'')
     const extra=o.mode===2?`<button class="lab-tools" data-cmd="lab">${icon('flask',16)} Stock & lab</button>`:team?'<button class="lab-tools" data-cmd="switch">Switch player</button>':''
     this.el.extras.innerHTML=extra+square('mute',this.s.settings.mute?'mute':'volume','Toggle sound')+square('settings','cog','Settings')
     this.viewLabel(this.s.settings)
@@ -215,7 +215,7 @@ export class Hud {
     if(trouble!==i){
       put($('strong',e.incident),crisis.time>=0?Math.ceil(crisis.time)+'s':'')
       put($('em',e.incident),crisis.action)
-    }else if(i)put($('strong',e.incident),Math.ceil(a[12])+'s')
+    }else if(i)put($('strong',e.incident),s.options.lesson?'':Math.ceil(a[12])+'s')
     e.tips.hidden=!a[404]
     if(a[404])put(e.tips,'$'+a[404]+(a[403]>1?' ×'+a[403]:''))
     const words=this.g.bedside.caption(time)

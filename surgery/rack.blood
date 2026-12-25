@@ -114,6 +114,7 @@ fn Game.release_tool(mut g: Game, i: u64, a: bxr.interact.Actor) {
     g.dropped[slot] = Dropped { active:true,id:h.tool,pos:center,rot:q,vel:velocity,
         spin:anatomy.bounded(a.angular_vel.add(v(-2.6,1.94,0.6)),13.0) }
     g.round.hands[i].tool = BARE
+    g.contact[i] = false
     if g.round.charging == i.to_u32() { g.round.charging = NONE; g.round.meter = 0.0 }
     if g.round.path_owner == i.to_u32() { g.round.path_owner = NONE }
     g.consumed[i] = true
@@ -122,6 +123,7 @@ fn Game.release_tool(mut g: Game, i: u64, a: bxr.interact.Actor) {
 
 fn Game.take_tool(mut g: Game, i: u64, id: u32) {
     let same = id == g.round.hands[i].tool
+    if id == g.nurse.tool { g.nurse.out = 0.0; g.nurse.tool = NONE }
     g.armed[i] = 0.0
     g.letting[i] = 0.0
     // Picking anything up counts as finding the lost one.
@@ -148,28 +150,31 @@ fn Game.highlight(g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, aim:
 
 /// Touch comes first. Pointing at a tool that is out of reach calls it over, from
 /// the rack or the floor. A hand that is already full only swaps by touch.
-fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, x: Reach, ray: math.Vec3) -> bool {
+fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor, x: Reach, ray: math.Vec3, remote: bool) -> bool {
     if g.round.hands[i].cargo != NONE { return false }
+    if remote && !x.bare && g.controls[17] <= 0.0 { return false }
     // With an instrument in hand the trigger runs it. Only the grip trades it in.
     let grab = (a.grab.down || (a.select.down && (x.bare || x.joints))) && !g.consumed[i]
     if !grab && (a.select.held || a.grab.held) { return false }
     let hold = if x.bare { x.pinch } else { x.pinch.sub(a.aim.forward().scale(0.05)) }
     let d = a.aim.forward()
-    if g.nurse.tool != NONE && g.nurse.out > 0.7 {
+    if g.offering() {
         let to = g.nurse.grip.sub(a.aim.pos)
         let dist = to.dot(d)
         let near = hold.distance(g.nurse.grip) < 0.105 || hold.distance(g.nurse.tip) < 0.075
         let far = x.bare && dist > 0.12 && dist < 1.6 && to.sub(d.scale(dist)).length() < 0.075
-        if near || far {
+        if (!remote && near) || (remote && far) {
             g.hover[i] = g.nurse.tool
             g.offered[i] = true
             if !near { g.highlight(mut w,i,a,g.nurse.grip) }
             if grab {
                 let id = g.nurse.tool
+                // A replacement from the nurse recalls the dropped instrument.
+                for j in 0..PILE {
+                    if g.dropped[j].active && g.dropped[j].id == id { g.dropped[j].active = false; break }
+                }
                 if !x.bare { g.release_tool(i,a) }
                 g.take_tool(i,id)
-                g.nurse.out = 0.0
-                g.nurse.tool = NONE
             }
             return true
         }
@@ -184,7 +189,7 @@ fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor,
         let dist = to.dot(d)
         let near = hold.distance(t.pos) < 0.095
         let far = x.bare && dist > 0.25 && dist < 2.75 && to.sub(d.scale(dist)).length() < 0.07
-        if near || far {
+        if (!remote && near) || (remote && far) {
             if !near { g.highlight(mut w,i,a,t.pos) }
             g.hover[i] = t.id
             g.offered[i] = true
@@ -196,12 +201,9 @@ fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor,
             return true
         }
     }
-    let id = rack_pick(g.bench.local(hold))
-    let near = id != NONE
-    // Whoever points from afar always has something in hand already.
-    if !near && (x.bare || g.controls[17] > 0.0) { id = rack_pick(ray) }
+    let id = rack_pick(if remote { ray } else { inside })
     if id != NONE {
-        if !near { g.highlight(mut w,i,a,g.bench.world(rack_slot(id).add(v(0.0,0.021,0.0)))) }
+        if remote { g.highlight(mut w,i,a,g.bench.world(rack_slot(id).add(v(0.0,0.021,0.0)))) }
         g.hover[i] = id
         if grab {
             if !x.bare && g.controls[17] <= 0.0 { g.release_tool(i,a) }

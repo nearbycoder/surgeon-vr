@@ -12,6 +12,7 @@ struct Nurse {
     tool: u32 = NONE
     out: f32 = 0.0
     wait: f32 = 0.0
+    side: f32 = 1.0
     /// The offered handle, in room space.
     grip: math.Vec3 = math.Vec3.ZERO
     tip: math.Vec3 = math.Vec3.ZERO
@@ -66,7 +67,7 @@ fn Game.needed(g: Game) -> u32 {
     let r = g.round
     if !r.physical || r.paused || r.monitor.result != RUNNING || r.opt.demo || r.opt.mode == SANDBOX { return NONE }
     let id = if r.monitor.incident == 7 { OP_DRAIN } else {
-        if accepts(r.target,BARE,r.opt) || !g.lesson.issues() { return NONE }
+        if accepts(r.target,BARE,r.opt) || !g.lesson.working(r.target.action) { return NONE }
         tool_for(r.target.action)
     }
     for i in 0..2u64 {
@@ -76,12 +77,24 @@ fn Game.needed(g: Game) -> u32 {
     id
 }
 
+/// The arm takes a moment to withdraw. The offer ends as soon as either
+/// hand gets the tool, including from the floor or the rack.
+fn Game.offering(g: Game) -> bool {
+    g.nurse.out > 0.70 && g.nurse.wait > 0.0 && g.nurse.tool != NONE && g.needed() == g.nurse.tool
+}
+
 fn Game.scrub(mut g: Game, mut w: bxr.World, dt: f32) {
     let want = g.needed()
     if g.nurse.out <= 0.0 && want != g.nurse.tool {
         g.nurse.tool = want
         g.nurse.wait = 0.0
-        if want != NONE { g.round.cue(OP_IMPLANT,v(0.4,0.4,-0.1),NONE,0.55) }
+        if want != NONE {
+            let main: u64 = if g.round.opt.left { 0 } else { 1 }
+            let spare = g.reach[1-main]
+            let across = spare.live && (!g.reach[main].live || (!g.reach[main].bare && spare.bare))
+            g.nurse.side = bxr.input.side(if across { 1-main } else { main })
+            g.round.cue(OP_IMPLANT,v(0.4*g.nurse.side,0.4,-0.1),NONE,0.55)
+        }
     }
     let going = want != NONE && want == g.nurse.tool
     g.nurse.out = sat(g.nurse.out+(if going { dt*1.75 } else { -dt*2.6 }))
@@ -91,25 +104,28 @@ fn Game.scrub(mut g: Game, mut w: bxr.World, dt: f32) {
     for e in g.nurse.knobs { visible(mut w,e,on) }
     for e in [g.nurse.head,g.nurse.claw,g.nurse.shaft,g.nurse.bit] { visible(mut w,e,on) }
     if on {
-        let s: f32 = if g.round.opt.left { -1.0 } else { 1.0 }
+        let s = g.nurse.side
         let t = g.nurse.out*g.nurse.out*(3.0-2.0*g.nurse.out)
         let still = g.round.opt.reduced
         // It holds the tool out politely, then less politely.
         let nag = if still || g.nurse.wait < 7.0 { 0.0 } else { sat(sine((g.nurse.wait-7.0)*1.9)*3.0-1.7) }
         let shake = nag*0.018*sine(g.nurse.wait*29.0)
         let bob = if still { 0.0 } else { 0.006*sine(g.nurse.wait*2.2) }
-        let away = v(0.64*s,0.86,-0.42)
-        let here = v(0.285*s+shake,0.195+bob,0.020)
+        // The ceiling arm serves the stool. Turning or magnifying the patient
+        // mustn't point the handle backwards or put it behind the far tray.
+        let c = g.bench.center
+        let away = v(0.64*s,c.y+0.86,c.z-0.42)
+        let here = v(0.25*s+shake,std.f32.max(c.y,g.anchor-0.10)+0.195+bob,std.f32.clamp(c.z+0.045,-0.49,-0.36))
         let q = rx(-0.16-0.75*(1.0-t)).mul(ry(0.10*s))
-        g.nurse.tip = g.bench.world(away.lerp(here,t))
-        g.nurse.rot = g.bench.rot.mul(q)
+        g.nurse.tip = away.lerp(here,t)
+        g.nurse.rot = q
         g.nurse.grip = g.nurse.tip.add(g.nurse.rot.mul_vec3(v(0.0,0.0,0.128)))
         let k = g.hardware
         k.assemble(mut w,g.nurse.shaft,g.nurse.bit,g.nurse.tool,g.nurse.tip,g.nurse.rot,1.0,0.0,0.0,g.round.stains[g.nurse.tool.to_u64()])
         let hold = g.nurse.tip.add(g.nurse.rot.mul_vec3(v(0.0,0.006,0.044)))
         pose(mut w,g.nurse.claw,hold,g.nurse.rot)
         let wrist = hold.add(g.nurse.rot.mul_vec3(v(0.0,0.063,0.0)))
-        let root = g.bench.world(v(0.86*s,1.20,-0.62))
+        let root = v(0.86*s,c.y+1.20,c.z-0.62)
         let elbow = wrist.lerp(root,0.46).add(v(0.16*s,0.13,-0.05))
         let neck = wrist.add(v(0.026*s,0.115,-0.085))
         line(mut w,g.nurse.links[0],root,elbow,0.026)

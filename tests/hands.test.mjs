@@ -39,6 +39,66 @@ for(const [name,fingers] of devices)for(const left of [false,true]){
     })
   })
 }
+for(const [name,fingers] of devices)test('orientation recovers a cross-hand drop without a second tool or a skipped lesson, '+name,()=>{
+  play(lesson(profile()),{fingers,eye:fingers?1.04:1.62},(s,h)=>{
+    const a=h.a
+    let paused=false
+    h.capture=()=>{if(a[59]===1)s.pause(paused=!paused)}
+    h.orientation({seen(id){
+      if(id===5){
+        h.run(70);h.take(0)
+        assert.deepEqual([a[52],a[53],a[357]],[0,BARE,99])
+        h.release(0);h.away(0);h.run(80)
+        assert.deepEqual([a[348],a[349],a[357],a[340]],[5,0,0,1],'opening immediately cancels the cheer')
+      }
+      if(id===6){
+        assert.equal(a[340],0,'the nurse recovered the first drop')
+        h.reach(1,h.world(.36,.15,.04));h.run(16);h.release(1);h.run(120)
+        assert.deepEqual([a[348],a[357],a[340]],[5,0,1])
+        // One hand at the nurse, one at the instrument on the tray.
+        h.reach(0,()=>[...a.slice(358,361)]);h.reach(1,h.world(.36,.005,.12))
+        assert.deepEqual([a[338],a[339]],[0,0])
+        h.hold(1,true);h.hold(0,true)
+        assert.deepEqual([a[52],a[53],a[357],a[340]],[BARE,0,99,0])
+        h.hold(1,false);h.hold(0,false);h.away(0);h.run(80)
+        // Following the entire trace from underneath must leave it untouched.
+        for(const p of [[.36,.18,.04],[.32,-.175,a[66]],[0,-.175,a[66]],[0,-.175,.175],[.32,-.175,.10]])h.reach(1,h.world(...p))
+        assert.deepEqual([a[348],a[16],a[21]],[6,0,0])
+        h.away(1)
+      }
+      if(id===9){
+        const x=a[166]+(a[166]<a[184]?-.02:.02)
+        h.reach(0,h.world(x,.19,a[168]),{finger:true})
+        h.reach(0,h.world(x,a[167],a[168]),{finger:true,stop:()=>a[426]!==99})
+        assert.deepEqual([a[426],a[349]],[4,0],'the duck is not the heart');h.away(0)
+      }
+      if(id===10){
+        h.reach(0,()=>h.world(a[64],a[65],a[66]),{near:.008});h.hold(0,true)
+        h.wait(()=>a[348]===11);h.hold(0,false)
+        assert.deepEqual([a[348],a[362],a[56]],[10,2,99],'a missed drop points back to the duck')
+        h.away(0)
+      }
+      if(id===14)assert.equal(a[357],99,'no hook while the lights are out')
+      if(id===16){
+        h.menu();h.menu();h.run(8)
+        assert.deepEqual([a[348],a[349],a[392]],[16,0,0],'a menu visit is not a walk')
+      }
+    }})
+    assert.equal(s.get('result'),1)
+  })
+})
+
+test('turning and magnifying the table leaves a reachable handle for the free hand',()=>{
+  play(options(veteran(),{id:1,mode:0,seed:4}),{eye:1.1},(s,h)=>{
+    const a=h.a
+    s.configure({yaw:Math.PI*.75,zoom:1.6,offsetZ:-.30,reach:1.38})
+    h.run(80)
+    const grip=[...a.slice(358,361)]
+    assert.ok(grip[2]<-.20&&Math.hypot(grip[0]+.18,grip[1]-(h.eye-.22),grip[2])<.60)
+    h.take(0)
+    assert.deepEqual([a[52],a[53],a[357]],[a[18],BARE,99])
+  })
+})
 test('bare hands can leave the table, turn round and come back without a thumbstick',()=>{
   const p=profile({settings:{turn:0}})
   play(options(p,{id:0,seed:4}),{fingers:true},(s,h)=>{

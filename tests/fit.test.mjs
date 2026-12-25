@@ -81,3 +81,12 @@ test('the view goes dark before a patient is changed and clears afterwards',()=>
     s.dark();h.run(20);assert.equal(a[389],1)
   })
 })
+test('a loaded table is visible within the first quarter second at every refresh rate',()=>{
+  for(const rate of [60,72,90,120])play({rate},{},(s,h,a)=>{
+    assert.ok(a[389]>.8,'the rig starts behind the veil')
+    let last=a[389]
+    h.capture=()=>{assert.ok(a[389]<=last);last=a[389]}
+    h.run(Math.ceil(rate*.22)-h.frames)
+    assert.equal(a[389],0,rate+' Hz')
+  })
+})

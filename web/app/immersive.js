@@ -98,8 +98,12 @@ export class Immersive {
   // Prompts and the nurse's remarks. She waits for the reel if it is still loading.
   talk(time){
     const s=this.s,a=s.state,key=this.coach.listen(s,time,this.mode)
-    if(key)this.line={key,until:time+7}
+    if(key)this.line={key,until:time+7,lesson:a[348],mode:this.mode}
     if(!this.line)return
+    // A delayed reel or a talking patient can outlast the prompt.
+    if(this.line.mode!==this.mode||this.line.lesson!==a[348]||this.mode==='play'&&a[349]){
+      this.line=null;return
+    }
     const side=s.settings.left?-1:1
     if(audio.mouth&&!/flatline|awake|artery|alarm/.test(this.line.key))return
     const heard=s.settings.voice===false||audio.speak(this.line.key,[a[60]+.55*side,a[61]+.48,a[62]-.3])

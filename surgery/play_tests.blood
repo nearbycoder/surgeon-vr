@@ -261,10 +261,13 @@ test "bedside switches move with the desk and only answer above it" {
 test "the scrub nurse only hands over what a lesson is about" {
     for id in 1..=L_STITCH {
         let l = Lesson { id }
-        let tool = id == L_SCALPEL || id == L_CUT || id == L_SUCTION || id == L_CLEAN || id == L_HOOK || id == L_STITCH
-        assert l.issues() == tool
+        assert l.working(OP_TRACE) == (id == L_SCALPEL || id == L_CUT)
+        assert l.working(OP_DRAIN) == (id == L_SUCTION || id == L_CLEAN)
+        assert l.working(OP_SEW) == (id == L_HOOK || id == L_STITCH)
+        assert l.working(OP_LIFT) == (id == L_GRAB || id == L_DROP)
+        assert l.working(OP_SPREAD) == (id == L_OPEN)
     }
-    assert Lesson {}.issues()
+    for action in 0..TOOL_COUNT { assert Lesson {}.working(action) }
     assert rehearsal().count == 5 && rehearsal().covered
 }
 

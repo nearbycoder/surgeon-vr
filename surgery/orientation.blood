@@ -41,21 +41,29 @@ struct Lesson {
     /// Time left to enjoy the last one.
     cheer: f32 = 0.0
     held: f32 = 0.0
-    lost: f32 = 0.0
-    touches: u32 = 0
     opened: bool = false
     /// The reset switch went down, however briefly.
     pushed: bool = false
 }
 
-/// Whether the scrub nurse may hand anything over yet.
-fn Lesson.issues(l: Lesson) -> bool {
-    l.id == 0 || l.id == L_SCALPEL || l.id == L_CUT || l.id == L_SUCTION || l.id == L_CLEAN || l.id == L_HOOK || l.id == L_STITCH
+/// The chart turns the page before the coach does. Keep the next tool and
+/// its rings off the table until the matching lesson starts.
+fn Lesson.working(l: Lesson, action: u32) -> bool {
+    match l.id {
+        0 => true
+        5 | 6 => action == OP_TRACE
+        8 => action == OP_SPREAD
+        10 | 11 => action == OP_LIFT
+        12 | 13 => action == OP_DRAIN
+        17 | 18 => action == OP_SEW
+        _ => false
+    }
 }
 
-/// On a flat screen there are no arms to raise and no tools to throw.
-fn spatial(id: u32) -> bool {
-    id == L_HANDS || id == L_ARMS || id == L_TABLE || id == L_WALK || id == L_LIGHTS || id == L_SCALPEL || id == L_TOSS || id == L_POKE || id == L_SUCTION || id == L_BREAK || id == L_HOOK
+/// A pointer has no free fingers for the rail or physical tools.
+fn Game.skip_lesson(g: Game, id: u32) -> bool {
+    if id == L_BREAK { return !g.xr }
+    !g.round.physical && (id == L_HANDS || id == L_ARMS || id == L_TABLE || id == L_WALK || id == L_LIGHTS || id == L_SCALPEL || id == L_TOSS || id == L_POKE || id == L_SUCTION || id == L_HOOK)
 }
 
 fn Game.holding(g: Game, action: u32) -> bool {
@@ -67,7 +75,6 @@ fn Game.holding(g: Game, action: u32) -> bool {
 fn Game.learned(g: Game) -> bool {
     let r = g.round
     let l = g.lesson
-    if !g.xr && spatial(l.id) { return true }
     match l.id {
         1 => l.held > 0.55
         2 => g.fit.measured
@@ -77,7 +84,7 @@ fn Game.learned(g: Game) -> bool {
         6 => r.progress >= 1
         7 => (r.hands[0].tool == BARE && r.hands[1].tool == BARE) || r.progress >= 2
         8 => r.progress >= 2
-        9 => r.touches > l.touches || r.progress >= 3
+        9 => r.feeling[0] == 7 || r.feeling[1] == 7 || r.progress >= 3
         10 => r.hands[0].cargo == r.target.slot || r.hands[1].cargo == r.target.slot || r.progress >= 3
         11 => r.progress >= 3
         12 => g.holding(OP_DRAIN) || r.progress >= 4
@@ -94,9 +101,11 @@ fn Game.learned(g: Game) -> bool {
 /// Thumbsticks walk. Bare hands make an L and leap, unless they have asked only to walk.
 fn Game.can_walk(g: Game) -> bool { g.controls[12] != 3.0 && !(g.controls[12] == 1.0 && (g.reach[0].joints || g.reach[1].joints)) }
 
-fn Game.enrol(mut g: Game, id: u32) {
+fn Game.enrol(mut g: Game, next: u32) {
+    let id = next
+    while g.skip_lesson(id) { id += 1 }
     let same = id < g.lesson.id
-    g.lesson = Lesson { id,touches:g.round.touches }
+    g.lesson = Lesson { id }
     if id == L_ARMS { g.fit.measuring = true; g.fit.measured = false; g.fit.clock = 0.0; g.fit.steady = 0.0; g.fit.span = 0.0 }
     if id == L_TABLE { g.fit.moved = false }
     if id == L_POWER { g.round.monitor.incite(1,g.round.opt); g.round.cue(SFX_ALARM,v(0.3,0.4,-0.42)) }
@@ -106,8 +115,19 @@ fn Game.enrol(mut g: Game, id: u32) {
 fn Game.teach(mut g: Game, dt: f32) {
     if !g.round.opt.lesson || g.lesson.id == L_DONE { return }
     if g.lesson.id == 0 { g.enrol(L_HANDS) }
-    if g.round.paused { if g.xr { g.lesson.opened = true }; return }
+    if g.round.paused { if g.lesson.id == L_BREAK { g.lesson.opened = true }; return }
+    if g.skip_lesson(g.lesson.id) {
+        if g.lesson.id == L_ARMS { g.fit.measuring = false }
+        g.enrol(g.lesson.id+1)
+    }
+    // A dropped tool or duck cancels even a success cue still on screen.
+    let id = g.lesson.id
+    if g.lesson.working(g.round.target.action) && g.round.monitor.result == RUNNING {
+        if g.round.physical && (id == L_CUT || id == L_CLEAN || id == L_STITCH) && !g.holding(g.round.target.action) { g.enrol(id-1) }
+        if id == L_DROP && g.round.path_owner == NONE { g.enrol(L_GRAB) }
+    }
     if g.lesson.cheer > 0.0 {
+        if (id == L_SCALPEL || id == L_SUCTION || id == L_HOOK || id == L_GRAB) && !g.learned() { g.lesson.cheer = 0.0; return }
         g.lesson.cheer -= dt
         if g.lesson.cheer <= 0.0 { g.enrol(g.lesson.id+1) }
         return
@@ -132,12 +152,6 @@ fn Game.teach(mut g: Game, dt: f32) {
         if g.round.count == 0 { g.round.cue(SFX_CLEAR,v(0.0,0.3,-0.2),NONE,0.7) }
         return
     }
-    if !g.xr { return }
-    // Dropping the duck early, or the tool, goes back one step.
-    let missing = (l.id == L_DROP && g.round.hands[0].cargo == NONE && g.round.hands[1].cargo == NONE)
-        || (l.id == L_CUT && !g.holding(OP_TRACE)) || (l.id == L_CLEAN && !g.holding(OP_DRAIN)) || (l.id == L_STITCH && !g.holding(OP_SEW))
-    g.lesson.lost = if missing { l.lost+dt } else { 0.0 }
-    if g.lesson.lost > 0.5 { g.enrol(l.id-1) }
 }
 
 // ── Showing, rather than telling ───────────────────────────────────────────────
@@ -234,7 +248,7 @@ fn Game.showing(g: Game) -> Show {
         return Show { kind:SHOW_GRAB,from:g.cards.pos[i],to:b.world(v(0.0,0.06,-0.04)),urgent:true }
     }
     if r.paused || r.monitor.result != RUNNING || g.lesson.cheer > 0.0 { return Show {} }
-    let offered = g.nurse.tool != NONE && g.nurse.out > 0.75
+    let offered = g.offering()
     let take = Show { kind:SHOW_TAKE,from:g.nurse.grip,to:g.nurse.grip.add(v(0.0,0.04,0.10)) }
     if r.monitor.code == FLATLINE { let at = b.world(v(0.0,0.09,-0.03)); return Show { kind:SHOW_POUND,from:at,to:at,urgent:true } }
     if r.monitor.code == AWAKE { let at = b.world(b.button_at(2)); return Show { kind:SHOW_PRESS,from:at,to:at,urgent:true } }
@@ -255,8 +269,8 @@ fn Game.showing(g: Game) -> Show {
         }
         4 => { let at = b.world(b.button_at(4)); return Show { kind:SHOW_PRESS,from:at,to:at,urgent:true } }
         7 => {
-            let from = g.reach[if r.opt.left { 0u64 } else { 1u64 }].pinch
-            return Show { kind:SHOW_TOSS,from:b.world(v(0.24,0.18,0.10)),to:from }
+            let from = g.reach[g.demonstrator(SHOW_TOSS)].pinch
+            return Show { kind:SHOW_TOSS,from }
         }
         9 => { let at = b.world(r.parts[7].pos.add(v(0.0,r.parts[7].radius*0.5,0.0))); return Show { kind:SHOW_POKE,from:at,to:at,urgent:true } }
         14 => return Show {}
@@ -274,10 +288,12 @@ fn Game.showing(g: Game) -> Show {
         _ => {}
     }
     if offered { take.urgent = g.lesson.id > 0 || r.opt.id < 3; return take }
-    if !g.lesson.issues() && !accepts(r.target,BARE,r.opt) { return Show {} }
+    if !g.lesson.working(r.target.action) { return Show {} }
     let from = b.world(r.route.node(r.node))
     if carrying(r.target.action) {
-        if r.hands[0].cargo != NONE || r.hands[1].cargo != NONE { return Show { kind:SHOW_CARRY,from,to:b.world(r.route.node(1)) } }
+        for h in r.hands {
+            if h.job && h.cargo != NONE { return Show { kind:SHOW_CARRY,from:b.world(r.parts[h.cargo.to_u64()].pos),to:b.world(r.route.node(1)) } }
+        }
         return Show { kind:SHOW_GRAB,from:b.world(r.guide()),to:b.world(r.route.node(1)) }
     }
     if r.target.action == OP_SPREAD && r.hands[0].tool == BARE && r.hands[1].tool == BARE { return Show { kind:SHOW_PULL,from:b.world(v(0.0,0.06,0.0)) } }
@@ -342,9 +358,20 @@ fn Game.demonstrate(mut g: Game, mut w: bxr.World, dt: f32) {
 
 fn ease(t: f32, a: f32, b: f32) -> f32 { let u = sat((t-a)/(b-a)); u*u*(3.0-2.0*u) }
 
+/// Mirror the actual grip, even if the player took the tool across the table.
+fn Game.demonstrator(g: Game, kind: u32) -> u64 {
+    let main: u64 = if g.round.opt.left { 0 } else { 1 }
+    let other = g.round.hands[1-main]
+    if kind == SHOW_CARRY && other.job { return 1-main }
+    if kind == SHOW_TOSS && g.round.hands[main].tool == BARE { return 1-main }
+    if (kind == SHOW_TRACE || kind == SHOW_HOLD) && other.tool != BARE && accepts(g.round.target,other.tool,g.round.opt) { return 1-main }
+    if kind == SHOW_TAKE && g.nurse.side != bxr.input.side(main) { return 1-main }
+    main
+}
+
 /// Two pale hands play the motion on a loop until the real ones have it.
 fn Game.ghosts(g: Game, mut w: bxr.World, s: Show) {
-    let main: u64 = if g.round.opt.left { 0 } else { 1 }
+    let main = g.demonstrator(s.kind)
     let side = bxr.input.side(main)
     let span: f32 = if s.kind == SHOW_TRACE { 2.9 } else { 2.3 }
     let t = std.f32.rem_euclid(g.guide.clock,span)/span

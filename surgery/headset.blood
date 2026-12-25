@@ -43,15 +43,20 @@ fn Game.opened(mut g: Game, i: u64, a: bxr.interact.Actor, x: Reach, dt: f32) ->
         if g.letting[i] > 0.0 && !a.grab.held { g.letting[i] = 0.0; return a.grab.up }
         return false
     }
+    if g.tracking.hands[i].palm_to_face { g.letting[i] = 0.0; return false }
     let flat = g.tracking.hands[i].gesture == .OpenPalm && !a.select.held
     if !flat {
         g.letting[i] = 0.0
-        if !g.consumed[i] { g.armed[i] += dt }
+        // Pointing starts with tools already equipped. An idle hand or the
+        // end of a pinch is not a throw. A deliberate fist still arms it.
+        if !g.consumed[i] && (g.round.physical || (a.grab.held && !a.select.held)) { g.armed[i] += dt }
         return false
     }
-    if g.armed[i] < 0.35 { return false }
+    if !g.round.physical && g.armed[i] < 0.35 { return false }
     g.letting[i] += dt
-    g.letting[i] > 0.55 || (g.letting[i] > 0.02 && x.vel.length() > 1.25)
+    // A deliberate open palm always releases, even immediately after pickup.
+    // Only the faster flick needs a firm grasp first.
+    g.letting[i] > 0.55 || (g.armed[i] >= 0.35 && g.letting[i] > 0.02 && x.vel.length() > 1.25)
 }
 
 /// A press on the board is consumed until release, so drawing the hand back over
@@ -63,8 +68,9 @@ fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2
         w.rig.yaw -= yaw
         w.rig.pos = ry(-yaw).mul_vec3(w.rig.pos.sub(flat(f.head.pos)))
         g.anchor = std.f32.clamp(f.head.pos.y - (if assisted { 0.36 } else { 0.44 }),0.56,1.42)
-        // Nobody should see the room jump.
-        g.dawn = if g.xr { 0.10 } else { 0.25 }
+        // The old room has already faded out and the new one has loaded.
+        // Cover the initial rig alignment, then let the full fade run.
+        g.dawn = if g.xr { 0.10 } else { 0.035 }
         // The flat screen skips whatever needs arms. Someone who has just put the headset on gets it all.
         if !g.xr && g.lesson.id > 0 && g.round.progress == 0 { g.lesson = Lesson {} }
         g.veil.step(mut w,f.head,0.0,true,1.0)
@@ -189,17 +195,28 @@ fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2
         let p = g.bench.local(x.pinch.add(x.rot.mul_vec3(v(0.0,0.0,if x.joints { -0.108 } else { -0.022 }))))
         if !assisted { hands[i] = Pointer {active:true,rot,pos:if x.bare { here } else { p },direct:true} }
         if g.rail(i,a,x) { continue }
-        // A fist closing under the table can't pull anything up through it.
-        if x.bare && pressed && here.y < -0.024 && g.round.hands[i].cargo == NONE && std.f32.abs(here.x) < 0.49 && std.f32.abs(here.z) < 0.30 { g.consumed[i] = true }
+        // A tool under the table mustn't snap to the surface or operate
+        // through it. Come out the side or lift clear before touching again.
+        let under = !assisted && std.f32.abs(here.x) < 0.49 && std.f32.abs(here.z) < 0.30 && g.round.hands[i].cargo == NONE
+        g.below[i] = under && (here.y < -0.024 || (!x.bare && g.below[i] && here.y < 0.105))
+        if g.below[i] {
+            if pressed { g.consumed[i] = true }
+            g.contact[i] = false
+            hands[i].direct = false
+            continue
+        }
         let working = std.f32.abs(here.x) < 0.25 && std.f32.abs(here.z) < 0.26 && here.y < 0.24
         if d.y < -0.035 && (assisted || !working) {
             let height = g.bench.world(v(0.0,0.061+g.bench.desk.y*0.7,0.0)).y
             let distance = (height-start.y)/d.y
             if distance > 0.0 && distance < 2.8 { ray = g.bench.local(start.add(d.scale(distance))) }
         }
-        if g.console(mut w,i,a,x,ray) || g.reach_tool(mut w,i,a,x,ray) { continue }
+        // Direct touches beat anything a ray happens to cross behind them.
+        if g.reach_tool(mut w,i,a,x,ray,false) || g.console(mut w,i,a,x,ray) { continue }
+        if (assisted || !working) && g.reach_tool(mut w,i,a,x,ray,true) { continue }
         if g.consumed[i] { continue }
         if g.slap(i,x) { continue }
+        if !g.lesson.working(g.round.target.action) && g.round.hands[i].cargo == NONE { continue }
         if assisted {
             let direct = true
             if ray.x < 8.0 { p = ray; direct = false }

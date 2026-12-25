@@ -86,6 +86,41 @@ test('a first visit goes through orientation by hand, then grabs the first patie
   await p.waitForFunction(()=>!game.xr&&game.paused)
 })
 
+test('seated pointing teaches the playable lessons on a fresh profile',async t=>{
+  const p=await web.page(t,{init:headset(),...small})
+  await p.evaluate(()=>{game.save.data.settings.pointing=true;device.position.set(0,1.08,0)})
+  await enter(p)
+  const result=await p.evaluate(async()=>{
+    const prompts=[],a=()=>game.stage.sim.state
+    const lesson=async id=>{
+      await until(()=>a()[348]===id&&!a()[349],'lesson '+id)
+      prompts.push(game.xr.coach.prompt(game.stage.sim))
+    }
+    const sweep=async next=>{
+      atGuide();await tick(4);press(1)
+      while(read('progress')<next){
+        const n=a()[21];atGuide()
+        await until(()=>a()[21]!==n||read('progress')===next,'node '+n)
+      }
+      press(0);await tick(4)
+    }
+    await lesson(6);await sweep(1);await lesson(8);await sweep(2);await lesson(10)
+    atGuide();await tick(4);press(1);await lesson(11)
+    atGuide();await tick(15);press(0);await lesson(13);await sweep(4)
+    await lesson(14);aim(.295,-.331);await tick(5);press(1);await tick(5);press(0)
+    await lesson(15)
+    for(const page of ['pause','play']){
+      press(1,'b-button');await until(()=>game.xr.mode===page,page);press(0,'b-button');await tick(3)
+    }
+    await lesson(18);await sweep(5);await until(()=>game.xr.mode==='result','result')
+    return {prompts,qualified:game.save.data.oriented,wins:game.save.data.wins}
+  })
+  assert.deepEqual(result.prompts.map(p=>p.index),[1,2,3,4,5,6,7,8])
+  assert.match(result.prompts[0].body,/trigger/)
+  assert.ok(result.prompts.every(p=>p.count===8&&!/rail|reach for/i.test(p.body)))
+  assert.deepEqual([result.qualified,result.wins],[true,0])
+})
+
 test('pointing from afar with Quest 3 controllers completes surgery, settles and leaves VR',async t=>{
   const p=await web.page(t,{init:headset(),...small})
   await veteran(p,{pointing:true})
@@ -183,6 +218,9 @@ test('hands-only Android XR profile aims and pinches, including after tracking l
   const p=await web.page(t,{init:headset('Android XR'),...small})
   await veteran(p,{pointing:true})
   await enter(p)
+  // Let relaxed hands rest for longer than an open-palm release.
+  await waitXR(p,()=>read('clock')>1)
+  assert.deepEqual(await p.evaluate(()=>[read('leftTool'),read('rightTool'),game.stage.sim.state[340]]),[2,2,0])
   await p.evaluate(()=>aim(-.374,-.331));await frames(p,4)
   await p.evaluate(()=>press(1))
   await waitXR(p,()=>read('gasWait')>0)

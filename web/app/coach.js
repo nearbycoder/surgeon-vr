@@ -4,6 +4,18 @@ import {actions,incidents,instruments,parts,cases} from './catalog.js'
 import {messages,response} from './ui.js'
 
 const EMPTY=15
+// Pointing uses the same rehearsal chart. The rail, handoffs and gestures
+// only make sense with free hands. Only play recordings that still fit.
+const pointingLessons=[6,8,10,11,13,14,15,18]
+const pointAt={
+  6:'Aim at the first ring. {hold} and follow the line.',
+  8:'{hold} on the middle ring. Follow the dots out to the side.',
+  10:'Point at the duck. {hold} to pick it up.',
+  11:'Keep holding. Point at the red pan and release.',
+  13:'Aim at the ring. {hold} until the spill clears.',
+  14:'Point at the flashing RST switch. {tap} to bring the lights back.',
+  18:'{hold} and move from ring to ring in order.'
+}
 // [title, with controllers, with tracked hands, spoken]
 export const lessons=[null,
   ['Show me your hands','Hold both hands up in front of you.','',
@@ -116,9 +128,21 @@ export class Coach {
   // The single most useful thing to know right now.
   prompt(s){
     const a=s.state,hands=a[351]===2,lesson=a[348],id=a[11]
+    this.full=false
     if(lesson>0&&lesson<19){
-      const l=lessons[lesson]
-      return {key:lesson===16&&a[392]?'return':'lesson'+lesson,kicker:'Orientation  '+lesson+' / 18',title:l[0],body:lesson===16&&a[392]?hands?'Now do it again, to the ring by the stool.':'Now walk back to the table.':hands&&l[2]||l[1],share:(lesson-1+(a[349]?1:0))/18,good:!!a[349]}
+      const l=lessons[lesson],pointing=!a[363]&&pointingLessons.includes(lesson)
+      const count=pointing?pointingLessons.length:18,index=pointing?pointingLessons.indexOf(lesson)+1:lesson
+      const back=lesson===16&&a[392]
+      let body=hands&&l[2]||l[1]
+      if(back)body=hands?'Now do it again, to the ring by the stool.':'Now walk back to the table.'
+      if(pointing&&pointAt[lesson]){
+        const tool=actions[a[18]].tool
+        body=lesson!==14&&a[52]!==tool&&a[53]!==tool?'Open Instruments in the menu. Choose '+instruments[tool].name+'.':this.phrase(pointAt[lesson],hands)
+      }
+      if(!pointing&&[5,12,17].includes(lesson)&&a[367]>5)
+        body=hands?'Point at the handle and pinch to take it from here.':'Point at the handle and squeeze the grip to take it from here.'
+      return {key:back?'return':'lesson'+lesson,kicker:'Orientation  '+index+' / '+count,title:l[0],body,index,count,
+        share:(index-1+(a[349]?1:0))/count,good:!!a[349],quiet:pointing&&lesson!==14&&lesson!==15}
     }
     if(a[385]>0)return {key:'measure',kicker:'Table & reach',title:'Reach straight out',body:'Both arms in front of you, as far as is comfortable. Hold still.',share:a[385]-1}
     const share=a[17]?(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/a[17]:0
@@ -143,7 +167,6 @@ export class Coach {
     const title=step.label+([2,9,12,14,15].includes(a[18])?' '+part.name:'')
     const message=a[24]&&a[25]>0?messages[a[24]]:''
     let body=this.phrase(moves[step.key][0],hands),key=step.key
-    this.full=false
     if(a[363]){
       if([2,3,12,15,16].includes(a[18])){
         if((a[52]!==EMPTY&&a[53]!==EMPTY)||(a[18]===3&&(a[52]!==EMPTY||a[53]!==EMPTY)&&a[52]!==3&&a[53]!==3)){
@@ -167,7 +190,7 @@ export class Coach {
     }
     if(mode!=='play'||a[10])return
     const p=this.prompt(s)
-    if(p.key==='sandbox'||p.good)return
+    if(p.key==='sandbox'||p.good||p.quiet)return
     const count=this.heard[p.key]||0,lesson=p.key.startsWith('lesson')
     const alarm=p.key.startsWith('alarm')||p.key==='flatline'||p.key==='awake'||p.key==='artery'&&count<3
     const coded=p.key==='flatline'||p.key==='awake'

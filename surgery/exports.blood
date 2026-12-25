@@ -183,7 +183,7 @@ fn report(g: Game, mut out: [f32]) {
         write3(mut out,352,g.screen)
         out[355] = g.screen_size.x
         out[356] = g.screen_size.y
-        out[357] = if g.nurse.out > 0.75 { g.nurse.tool.to_f32() } else { 99.0 }
+        out[357] = if g.offering() { g.nurse.tool.to_f32() } else { 99.0 }
         write3(mut out,358,g.nurse.grip)
         out[361] = r.touches.to_f32()
         out[362] = g.guide.kind.to_f32()
