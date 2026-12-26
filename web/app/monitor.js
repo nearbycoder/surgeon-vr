@@ -51,10 +51,16 @@ export class Monitor {
   }
   draw(s,time,force=false,gl){
     const a=s.state,c=this.c
+    // Freeze the monitor with the patient. In particular, don't render a
+    // second camera or upload the same texture throughout the pause menu.
+    const still=!!s.commands[0]||a[10]>0&&a[10]<6
+    if(!force&&still&&this.still)return false
+    const changed=this.still!==still
+    this.still=still
     const index=this.sensor(s)
     const key=index<0?-1:index*16+a[52+index]
     const gap=index<0?.095:[.084,.055,.042][s.settings.quality]
-    if(!force && key===this.lastSensor && time-this.last<gap && time>=this.last)return false
+    if(!force&&!changed&&key===this.lastSensor&&time-this.last<gap&&time>=this.last)return false
     this.last=time
     this.lastSensor=key
     c.fillStyle='#02110f';c.fillRect(0,0,448,288)
@@ -91,7 +97,7 @@ export class Monitor {
   }
   sensor(s) {
     const a=s.state
-    if(a[10]||a[400])return -1
+    if(s.commands[0]||a[10]||a[400])return -1
     for(let i=0;i<2;i++) if((a[52+i]===10||a[52+i]===11) && a[237+i]) return i
     const main=Number(!s.settings.left)
     if((a[18]===10||a[18]===11)&&s.xr&&a[52+main]===a[18])return main

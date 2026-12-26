@@ -43,6 +43,7 @@ fn Round.surface(r: Round, p: math.Vec3) -> f32 {
 
 /// Effects at the point of contact survive the action that caused them.
 pub fn Round.contact(mut r: Round, h: u32, a: u32, p: math.Vec3) {
+    if r.node == 0 { r.glance(h) }
     let j = r.target.slot.to_u64()
     let k = r.hands[h.to_u64()].tool
     if a == OP_SEW || a == OP_CLOSE {

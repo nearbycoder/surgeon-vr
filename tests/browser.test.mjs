@@ -14,6 +14,15 @@ test('hospital website, live models, records, ads and direct play links',async t
   assert.ok(await widthOk(p))
   assert.equal(await p.locator('h1').innerText().then(s=>s.toLowerCase().replace(/\s/g,'')),'vitalerror')
   assert.ok((await p.locator('.hero a.button').first().getAttribute('href')).includes('play.html'))
+  const stills=await p.locator('.gallery img').evaluateAll(images=>Promise.all(images.map(async img=>{
+    img.loading='eager';await img.decode()
+    return [img.src,img.naturalWidth,img.naturalHeight,img.alt.trim()]
+  })))
+  assert.equal(new Set(stills.map(row=>row[0])).size,4)
+  for(const [src,w,h,alt] of stills){
+    assert.deepEqual([w,h],src.endsWith('/cover.jpg')?[1200,630]:[1280,720])
+    assert.ok(alt)
+  }
   // Both films and their captions have to be there when somebody asks for them.
   await p.locator('#watch').click()
   for(const film of ['0','1']){

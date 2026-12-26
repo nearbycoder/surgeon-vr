@@ -28,7 +28,11 @@ export class Bedside{
     // Slower as they go under, faster as they come round.
     const pace=.94+Math.max(0,a[3]-74)/210+a[425]*.12-Math.max(0,34-a[0])*.006
     audio.band(over?a[10]===1?1:.0001:a[400]===1?.0001:a[400]===2?1.5:Math.min(1.45,pace),!!audio.talking||!!audio.mouth)
-    if(s.settings.patients===false){s.talk(0);return}
+    if(s.settings.patients===false){
+      if(audio.mouth)audio.shush()
+      this.line=null;this.patient.seen=null
+      s.talk(0);return
+    }
     const said=s.options.demo||s.options.lesson&&a[10]===0&&a[348]<9?null:this.patient.listen(s,time)
     if(said){
       // The nurse goes first, unless somebody has just woken up.

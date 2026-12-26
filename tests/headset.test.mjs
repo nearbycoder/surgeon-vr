@@ -173,6 +173,48 @@ test('pointing from afar with Quest 3 controllers completes surgery, settles and
   await p.waitForFunction(()=>game.input.live&&game.stage.sim.get('elapsed')>.3)
 })
 
+test('loss of the viewer pose pauses a delivery and freezes the monitor until a deliberate retry',async t=>{
+  const p=await web.page(t,{init:headset(),...small})
+  await veteran(p,{pointing:true,voice:false,patients:true,gore:0})
+  await enter(p)
+  await p.evaluate(async()=>{
+    const {audio}=await import('./app/audio.js')
+    await until(()=>!audio.active||audio.patients,'the patient reel')
+    const board=game.xr.board,draw=board.text.bind(board)
+    window.steps=[]
+    board.text=(label,...rest)=>{
+      if(String(label).startsWith('STEP '))steps.push(label)
+      draw(label,...rest)
+    }
+    board.dirty=true
+    const read=XRFrame.prototype.getViewerPose
+    XRFrame.prototype.getViewerPose=function(...args){
+      if(window.lost){window.missing++;return null}
+      return read.apply(this,args)
+    }
+    atGuide()
+  })
+  await frames(p,5);await p.evaluate(()=>press(1))
+  await waitXR(p,()=>read('rightCargo')===4&&game.bedside.line)
+  assert.equal(await p.evaluate(()=>steps[0]),'STEP 1 / 3')
+  await p.evaluate(()=>game.xr.change({patients:false}));await frames(p,2)
+  assert.equal(await p.evaluate(()=>game.bedside.line),null)
+  await p.evaluate(()=>{window.missing=0;window.lost=true;atGuide();press(0)})
+  await waitXR(p,()=>missing>=3&&performance.now()-game.xr.lostAt>450)
+  await p.evaluate(()=>{window.lost=false})
+  await waitXR(p,()=>game.xr.mode==='pause'&&game.stage.monitor.still)
+  const clock=await state(p,'clock')
+  const last=await p.evaluate(()=>game.stage.monitor.last)
+  await frames(p,52)
+  assert.deepEqual(await p.evaluate(()=>[read('progress'),read('rightCargo'),read('clock'),game.stage.monitor.last]),[0,99,clock,last])
+  await tap(p,'resume')
+  await p.evaluate(()=>{device.primaryInputMode='hand';atGuide()});await frames(p,8)
+  await p.evaluate(()=>press(1));await waitXR(p,()=>read('rightCargo')===4)
+  await p.evaluate(()=>atGuide());await frames(p,24)
+  await p.evaluate(()=>press(0));await waitXR(p,()=>steps.includes('STEP 2 / 3')&&!game.stage.monitor.still)
+  assert.equal(await state(p,'progress'),1)
+})
+
 test('Quest 3S style controller session handles trays, drops, recall, comfort and admissions',async t=>{
   const p=await web.page(t,{init:headset('Meta Quest 3S'),...small})
   await veteran(p,{pointing:true})

@@ -69,6 +69,7 @@ export class Simulation {
   station(id){this.commands[3]=id}
   sandbox(id,item=0){this.commands[4]=id;this.commands[5]=item}
   pause(on=true){this.commands[0]=Number(on)}
+  interrupt(){this.commands[48]=1}
   point(index, x, y, z, down=false, angle=0, direct=false) {
     const a=this.commands, i=20+8*index
     a[i]=1+(down?2:0)+(direct?8:0)
@@ -82,7 +83,7 @@ export class Simulation {
     this.config.set(this.commands)
     x.e.ve_control(x.h,this.base,64)
     this.commands.fill(0,1,6)
-    this.commands[14]=0;this.commands[46]=0
+    this.commands[14]=0;this.commands[46]=0;this.commands[48]=0
     x.input[abi.IN_TIME]=seconds
     x.input[abi.IN_DT]=dt
     x.frame()

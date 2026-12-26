@@ -43,19 +43,30 @@ fn lighting(mut w: bxr.World, b: Bench, room: u32, power: f32, level: f32) {
     }
 }
 
-fn life_support() -> bxr.geo.Mesh {
+const HOSE_BASE: math.Vec3 = math.Vec3 { x:-0.268,y:0.117,z:-0.403 }
+const HOSE_LENGTH: f32 = 0.29
+
+/// Model the flexible section along +X. Its two ends follow the fixed
+/// connector and the moving mask without rebuilding any mesh data.
+fn mask_hose() -> bxr.geo.Mesh {
     let m = model()
-    let a = v(0.0,0.196,-0.338)
-    m.arc(a,v(-0.033,0.317,-0.369),v(-0.268,0.117,-0.403),0.016,TEAL,ENAMEL,18)
-    m.arc(v(-0.268,0.117,-0.403),v(-0.464,-0.036,-0.374),v(-0.524,0.013,-0.546),0.016,TEAL,ENAMEL)
+    // Sweep towards the player so the hose stays clear of both eyes.
+    let mid = v(0.178,-0.008,0.164)
+    let end = v(HOSE_LENGTH,0.0,0.0)
+    m.arc(math.Vec3.ZERO,mid,end,0.016,TEAL,ENAMEL,18)
     for i in 1..17u64 {
         let t = i.to_f32()/17.0
-        let end = v(-0.268,0.117,-0.403)
-        let mid = v(-0.033,0.317,-0.369)
-        let pos = a.scale((1.0-t)*(1.0-t)).add(mid.scale(2.0*t*(1.0-t))).add(end.scale(t*t))
-        let dir = mid.sub(a).scale(1.0-t).add(end.sub(mid).scale(t))
+        let pos = mid.scale(2.0*t*(1.0-t)).add(end.scale(t*t))
+        let dir = mid.scale(1.0-t).add(end.sub(mid).scale(t))
         m.hoop(pos,0.016,0.0018,0x51908d,ENAMEL,math.Quat.from_rotation_arc(math.Vec3.Y,dir),9)
     }
+    move m.mesh
+}
+
+fn life_support() -> bxr.geo.Mesh {
+    let m = model()
+    m.arc(HOSE_BASE,v(-0.464,-0.036,-0.374),v(-0.524,0.013,-0.546),0.016,TEAL,ENAMEL)
+    m.ball(HOSE_BASE,math.Vec3.splat(0.018),TEAL,ENAMEL)
     for s in [-1.0f32,1.0] {
         let x = s*0.251
         m.ball(v(x,-0.017,-0.055),v(0.046,0.049,0.273),0x246265,CLOTH,rz(-0.16*s))

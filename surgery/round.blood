@@ -129,6 +129,15 @@ pub struct Round {
     pub thumped: f32 = 0.0
     pub flying: u32 = NONE
     pub airborne: f32 = 0.0
+    /// A quick look at whoever is responsible, independent of damage and score.
+    pub watching: u32 = 0
+    pub curious_until: f32 = 0.0
+}
+
+pub fn Round.glance(mut r: Round, hand: u32) {
+    if hand > 1 || r.paused || r.monitor.result != RUNNING { return }
+    r.watching = hand
+    r.curious_until = r.clock+1.45
 }
 
 pub fn Round.new(opt: Options) -> Round {

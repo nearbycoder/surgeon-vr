@@ -22,6 +22,60 @@ const play=(o,extra,run)=>{
   try{return run(s,new Hands(s,extra))}finally{s.free()}
 }
 
+for(const [name,fingers] of devices)test('only a continuous grip can deliver the duck with '+name,()=>{
+  for(const gap of ['blink','release','jump','pause','lost'])play(options(veteran(),{id:0,mode:0,seed:3}),{fingers,eye:1.14},(s,h)=>{
+    const a=h.a,hand=h.hand[1]
+    h.run(36);h.away(0)
+    h.reach(1,()=>h.world(a[64],a[65],a[66]),{near:.007})
+    h.hold(1,true);h.run(6);assert.equal(a[57],4)
+    if(gap==='pause')s.pause();else hand.connected=false
+    h.run(gap==='lost'?32:8)
+    if(gap!=='blink')hand.at[0]+=.325
+    if(gap==='pause'||gap==='release')hand.grab=0
+    hand.connected=true;s.pause(false);h.run(10)
+    assert.equal(a[16],0,gap)
+    assert.equal(a[57],gap==='blink'?4:99,gap)
+    if(gap==='blink'){
+      h.reach(1,()=>h.world(a[64],a[65],a[66]),{tip:true,near:.007});h.hold(1,false);h.run(8)
+    }else{
+      h.hold(1,false);h.away(1);h.step()
+    }
+    assert.equal(a[16],1,'a deliberate delivery still works after '+gap)
+  })
+})
+test('all six patients watch a handoff, freeze on pause and settle without a penalty',()=>{
+  const species=new Set()
+  for(const [i,id] of [1,23,31,26,9,37].entries())for(const left of [false,true]){
+    const p=veteran({left,reduced:left,quality:i%3,gore:0})
+    play(options(p,{id,mode:0,seed:9}),{fingers:left},(s,h)=>{
+      const a=h.a
+      species.add(a[48]);h.run(60);assert.ok(a[423]<.1)
+      h.take();h.run(24)
+      const glance=a[423]
+      assert.ok(glance>1,h.report())
+      s.pause();h.run(130);assert.equal(a[423],glance)
+      s.pause(false);h.run(160)
+      assert.ok(a[423]<.1)
+      assert.deepEqual([a[16],a[26],a[400],a[419]],[0,0,0,0])
+    })
+  }
+  assert.equal(species.size,6)
+})
+test('a held drop button across a lost pose needs a fresh press',()=>{
+  for(const left of [false,true])for(const viewer of [false,true]){
+    play(options(veteran({left}),{id:1,mode:0,seed:9}),{},(s,h)=>{
+      const hand=h.hand[h.main],tool=52+h.main
+      h.run(50);h.take();h.away(h.main)
+      if(viewer)s.interrupt()
+      else{hand.connected=false;h.run(18);hand.connected=true}
+      hand.primary=true;h.run(12)
+      assert.equal(h.a[tool],0)
+      hand.primary=false;h.run(4);hand.primary=true;h.run(4)
+      assert.equal(h.a[tool],BARE)
+    })
+  }
+})
+
 for(const [name,fingers] of devices)for(const left of [false,true]){
   test('orientation teaches every lesson in order with '+name+(left?', left-handed':''),()=>{
     const p=profile({settings:{left}})

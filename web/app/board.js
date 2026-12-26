@@ -84,7 +84,7 @@ export class Board {
     // The wall is a texture upload, so it only changes when its words do.
     const said=mode==='play'||mode==='result'?game.bedside.caption(time):''
     const since=mode==='result'?Math.min(26,Math.floor((time-this.host.shown)*10)):0
-    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,said,a[403],a[435],Math.round(p.share*150),a[348],...[0,1,2,3].map(i=>Math.round(a[i])),
+    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,said,a[403],a[435],Math.round(p.share*150),a[348],a[16],a[17],...[0,1,2,3].map(i=>Math.round(a[i])),
       Math.floor(a[9]?a[8]:a[7])].join('|'):mode+':'+a[79]+game.terminal+said+since
     if(!this.dirty&&(key===this.last||time<this.until))return false
     this.dirty=false;this.last=key;this.until=time+.1
@@ -134,6 +134,17 @@ export class Board {
     })
     const y=lesson?524:556,h=lesson?30:20
     if(lesson)for(let i=0;i<p.count;i++)this.rect(44+i*1168/p.count,y,1168/p.count-8,h,i<p.share*p.count-.01?mint:i===p.index-1?amber:'#1a3335')
+    else if(this.s.options.mode!==2&&p.key!=='measure'&&a[17]){
+      // Keep the step visible even when a quip replaces the chart title.
+      const total=a[17],span=944/total
+      this.text('STEP '+Math.min(a[16]+1,total)+' / '+total,44,y+10,30,mint,203,'left','Plex')
+      for(let i=0;i<total;i++){
+        const x=268+i*span
+        this.rect(x,y,span-8,h,i===a[16]?'#356b64':'#1a3335')
+        const done=Math.max(0,Math.min(1,p.share*total-i))
+        if(done)this.rect(x,y,(span-8)*done,h,mint)
+      }
+    }
     else{this.rect(44,y,1160,h,'#1a3335');this.rect(44,y,1160*Math.min(1,p.share),h,mint)}
   }
   // Only for pointing play. With hands, tools come from the nurse and the racks.

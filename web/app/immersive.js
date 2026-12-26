@@ -33,6 +33,7 @@ export class Immersive {
     this.body=this.s.get('species')
     this.selectedMode=this.s.options.mode
     this.last=0
+    this.lostAt=null
     this.mode='play'
     this.line=null
     audio.hush()
@@ -98,17 +99,23 @@ export class Immersive {
   }
   // Prompts and the nurse's remarks. She waits for the reel if it is still loading.
   talk(time){
-    const s=this.s,a=s.state,key=this.coach.listen(s,time,this.mode)
-    if(key)this.line={key,until:time+7,lesson:a[348],mode:this.mode}
+    const s=this.s,a=s.state
+    if(s.settings.voice===false){
+      if(audio.talking)audio.hush()
+      this.line=null;return
+    }
+    const key=this.coach.listen(s,time,this.mode)
+    if(key)this.line={key,until:time+7,lesson:a[348],mode:this.mode,step:a[16],incident:a[11],code:a[400]}
     if(!this.line)return
     // A delayed reel or a talking patient can outlast the prompt.
-    if(this.line.mode!==this.mode||this.line.lesson!==a[348]||this.mode==='play'&&a[349]){
+    const line=this.line
+    if(time>line.until||line.mode!==this.mode||line.lesson!==a[348]||
+      this.mode==='play'&&(a[349]||line.step!==a[16]||line.incident!==a[11]||line.code!==a[400])){
       this.line=null;return
     }
     const side=s.settings.left?-1:1
-    if(audio.mouth&&!/flatline|awake|artery|alarm/.test(this.line.key))return
-    const heard=s.settings.voice===false||audio.speak(this.line.key,[a[60]+.55*side,a[61]+.48,a[62]-.3])
-    if(heard||time>this.line.until)this.line=null
+    if(audio.mouth&&!/flatline|awake|artery|alarm/.test(line.key))return
+    if(audio.speak(line.key,[a[60]+.55*side,a[61]+.48,a[62]-.3]))this.line=null
   }
   pulse(i,v,d){
     if(this.s.settings.haptics)this.input.pulse(i,v,d)
@@ -213,7 +220,18 @@ export class Immersive {
     if(!this.production||g.transition&&!this.fading||!this.xr.visible)return
     try{
       const stage=g.stage,s=this.s,pose=frame.getViewerPose(this.xr.space)
-      if(!pose){this.last=0;return}
+      if(!pose){
+        if(this.last&&this.mode==='play'){
+          this.lostAt=now
+          s.interrupt()
+        }
+        this.last=0
+        return
+      }
+      if(this.lostAt!==null){
+        if(now-this.lostAt>=350&&this.mode==='play')this.pause()
+        this.lostAt=null
+      }
       const dt=this.last?Math.max(.001,(now-this.last)*.001):1/90
       this.last=now
       this.quality.update(now,pose)

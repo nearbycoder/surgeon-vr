@@ -139,6 +139,9 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     let i = h.to_u64()
     let hand = r.hands[i]
     let blocked = hand.waiting
+    // A brief occlusion can keep a grip. An open hand or a jump across the
+    // table on reacquisition cannot stand in for a deliberate drop.
+    let lost = hand.cargo != NONE && !hand.pointer.active && x.active && (!x.held || x.pos.distance(hand.tip) > 0.12)
     let down = x.held && !hand.pointer.held
     let up = !x.held && hand.pointer.held
     let p = if x.active { x } else { Pointer { pos: hand.tip, rot: hand.rot } }
@@ -182,6 +185,7 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     hand.pressure += ((if p.held { p.strength } else { 0.0 }) - hand.pressure) * sat(dt*21.0)
     hand.grace = if x.active { 0.18 } else { std.f32.max(0.0,hand.grace - dt) }
     r.hands[i] = hand
+    if lost { r.cancel_action(h); return }
     if !x.active {
         if hand.grace <= 0.0 { r.cancel_action(h) }
         return
@@ -240,6 +244,7 @@ pub fn Round.palpate(mut r: Round, h: u32, tips: [math.Vec3;3], dt: f32) {
     }
     if found != NONE && r.feeling[i] == NONE && r.hands[i].delay <= 0.0 {
         r.touches += 1
+        r.glance(h)
         r.hands[i].delay = 0.22
         r.cue(SFX_SPLAT,tips[1],h,0.30)
         r.fluid.burst(tips[1],v(0.0,0.16,0.0),3,0.55)

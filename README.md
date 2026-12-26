@@ -6,7 +6,7 @@ A darkly comic surgery game for VR headsets and browsers. You're the surgeon. Th
 
 **[Play it](https://nearbycoder.github.io/surgeon-vr/play.html)** · **[Website and trailer](https://nearbycoder.github.io/surgeon-vr/)** · For adults, 18+
 
-![An alien patient lies under a gloved hand holding a purple heart, with a ringed planet in the window behind](web/media/cover.jpg)
+![Ambassador Ool eyes a scalpel in a teal glove, with a ringed planet in the window behind](web/media/cover.jpg)
 
 - 40 fictional patients in six operating rooms, 12 modes and 15 instruments that each feel different.
 - Made for two hands. A scrub nurse passes you the tools, and an orientation of 18 short lessons shows you how
@@ -32,6 +32,11 @@ npm test
 
 The game is written in [Blood](https://github.com/nearbycoder/blood-xr) with Blood XR, in `surgery/`. The page
 around it is in `web/`. `node tools/film.mjs trailer` records the trailer again from the game itself.
+
+After a build, `node tools/film.mjs gallery` uses Playwright Chromium to capture the non-graphic
+[cover](web/media/cover.jpg), [nurse handoff](web/media/shot-handoff.webp),
+[NORA-7](web/media/shot-automaton.webp) and [emergency bay](web/media/shot-emergency-bay.webp).
+Run `npm run build` again to include the refreshed stills in the site.
 
 ## Credits
 

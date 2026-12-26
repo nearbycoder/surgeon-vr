@@ -24,6 +24,7 @@ pub fn Round.take(mut r: Round, h: u32, slot: u32, guided: bool) {
     r.hands[i].job = guided
     r.hands[i].latched = true
     r.parts[j].grip()
+    r.glance(h)
     let p = r.parts[j].pos
     if j != DONOR_SLOT {
         r.fluid.burst(p,v(0.0,0.42,0.0),16,0.98)

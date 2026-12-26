@@ -5,6 +5,7 @@ namespace surgery
 struct Face {
     head: bxr.Entity
     mask: bxr.Entity
+    hose: bxr.Entity
     lid: Vec<bxr.Entity>
     white: Vec<bxr.Entity>
     iris: Vec<bxr.Entity>
@@ -28,7 +29,7 @@ struct Face {
     wake: f32 = 0.0
     /// Mouth, in room space. Voices come from here.
     at: math.Vec3 = math.Vec3.ZERO
-    jolt: f32 = 0.0
+    glance: f32 = 0.0
 }
 
 fn head_width(id: u32) -> f32 { if id == BODY_BEAST { 0.133 } else if id == BODY_ALIEN { 0.115 } else { 0.099 } }
@@ -125,6 +126,7 @@ fn Face.new(mut w: bxr.World, pal: Palette, r: Round) -> Face {
     Face {
         head: w.spawn(w.mesh(patient_head(r)),pal.paint,zero)
         mask: w.spawn(w.mesh(breathing_mask()),pal.paint,zero)
+        hose: w.spawn(w.mesh(mask_hose()),pal.paint,zero)
         lid: pool(mut w,lid,pal.paint,2)
         white: pool(mut w,orb,if glows { pal.ink } else { wet },2)
         iris: pool(mut w,orb,wet,2)
@@ -144,7 +146,7 @@ fn Face.new(mut w: bxr.World, pal: Palette, r: Round) -> Face {
 }
 
 /// Follows whatever the meters are doing. `talk` is how far a word opens the mouth.
-fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec3, talk: f32, dt: f32) {
+fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec3, talk: f32, delta: f32) {
     let m = r.monitor
     let t = r.clock
     let id = f.species
@@ -154,11 +156,19 @@ fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec
     let won = m.result == RECOVERED
     let hurt = sat(m.reaction*2.4)
     let drowsy = sat((58.0-m.sleep)/40.0)
+    // Follow the hand that took the tool, then look back at the player.
+    // A pause freezes the expression as well as the chart clock.
+    let dt = if r.paused && m.result == RUNNING { 0.0 } else { delta }
+    let hand = r.hands[r.watching.to_u64()]
+    let peek = if awake || gone || won || hurt > 0.0 { 0.0 } else { sat((r.curious_until-t)*3.0) }
+    f.glance += (peek-f.glance)*sat(dt*10.0)
+    if hand.pointer.active && dt > 0.0 { f.look = f.look.lerp(hand.tip,sat(dt*12.0)) }
+    let glance = f.glance
     // A sleeper's lids flicker long before they open.
     let flutter = if drowsy > 0.05 && sine(t*1.9)+sine(t*3.1) > 1.2 { 0.22*drowsy } else { 0.0 }
-    let want = if awake { 1.36 } else if gone { 0.62 } else if won { 0.94 } else { std.f32.max(0.05+0.62*drowsy*drowsy+flutter,hurt*1.15) }
+    let want = if awake { 1.36 } else if gone { 0.62 } else if won { 0.94 } else { std.f32.max(0.05+0.62*drowsy*drowsy+flutter,std.f32.max(hurt*1.15,glance*1.16)) }
     // Anyone who can see blinks.
-    let blink = std.f32.rem_euclid(t,3.7) < 0.12 && !gone && want > 0.5 && !awake
+    let blink = std.f32.rem_euclid(t,3.7) < 0.12 && !gone && want > 0.5 && !awake && glance < 0.25
     f.lids += ((if blink { 0.0 } else { want })-f.lids)*sat(dt*(if hurt > 0.0 || awake { 20.0 } else { 8.0 }))
     f.lift += (number(awake)-f.lift)*sat(dt*(if awake { 7.0 } else { 4.0 }))
     f.wake += (number(won)-f.wake)*sat(dt*2.2)
@@ -168,18 +178,23 @@ fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec
     let shake = (sine(t*19.0)*hurt*0.17*m.temper.thrash+f.lift*0.20*sine(t*11.0))*still
     let nod = talk*0.05*sine(t*9.0)*still
     let size = profile(id).scale
-    let tilt = 0.60+0.62*f.lift+0.22*f.wake+nod
+    let tilt = 0.60+0.62*f.lift+0.22*f.wake+nod+0.19*glance*still
     let at = v(0.0,0.078+0.0024*sine(t*1.91)+0.075*f.lift+0.018*hurt+0.02*f.wake,-0.421+0.022*f.lift)
-    let q = rz(shake).mul(rx(tilt)).mul(ry(shake*0.8))
+    let side = bxr.input.side(r.watching.to_u64())
+    let q = rz(shake-0.11*side*glance*still).mul(rx(tilt)).mul(ry(shake*0.8))
     b.place(mut w,f.head,at,q,math.Vec3.splat(size))
     f.at = b.world(at.add(q.mul_vec3(v(0.0,0.12,0.066).scale(size))))
     // The mask stays on until they sit up. Then it doesn't.
-    let on = at.add(q.mul_vec3(v(0.0,if id == BODY_ROBOT { 0.128 } else { 0.128 },0.014).scale(size)))
+    let on = at.add(q.mul_vec3(v(0.0,0.128,0.014+0.013*glance).scale(size)))
     let off = v(-0.135,0.045,-0.292)
     let slip = std.f32.max(f.lift,f.wake)
-    b.place(mut w,f.mask,on.lerp(off,slip),q.slerp(rz(0.9),slip),math.Vec3.splat(0.94))
+    let mask = on.lerp(off,slip)
+    let mask_rot = q.slerp(rz(0.9),slip)
+    b.place(mut w,f.mask,mask,mask_rot,math.Vec3.splat(0.94))
+    let span = mask.add(mask_rot.mul_vec3(v(0.0,0.033,0.006))).sub(HOSE_BASE)
+    b.place(mut w,f.hose,HOSE_BASE,math.Quat.from_rotation_arc(math.Vec3.X,span),v(span.length()/HOSE_LENGTH,1.0,1.0))
     let scale = eye_scale(id)
-    let target = b.local(eye)
+    let target = b.local(eye).lerp(f.look,glance*0.9)
     let glow = id == BODY_ROBOT || id == BODY_WRAITH
     for i in 0..2u64 {
         let s = bxr.input.side(i)
@@ -189,7 +204,7 @@ fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec
         let p = at.add(q.mul_vec3(socket.scale(size)))
         b.place(mut w,f.white[i],p,q,ball)
         visible(mut w,f.white[i],true)
-        color(mut w,f.white[i],if gone && glow { 0x1a2a2c } else if id == BODY_WRAITH { 0xbfeef2 } else if id == BODY_ROBOT { if awake || hurt > 0.3 { 0xff3b30 } else { 0x4fd8c0 } } else if id == BODY_ALIEN { 0x120d24 } else if id == BODY_ZOMBIE { 0xd8d59a } else { 0xf2ead8 })
+        color(mut w,f.white[i],if gone && glow { 0x1a2a2c } else if id == BODY_WRAITH { 0xbfeef2 } else if id == BODY_ROBOT { if awake || hurt > 0.3 { 0xff3b30 } else if glance > 0.45 { 0xffc45e } else { 0x4fd8c0 } } else if id == BODY_ALIEN { 0x120d24 } else if id == BODY_ZOMBIE { 0xd8d59a } else { 0xf2ead8 })
         // Straight at whoever is holding the knife, unless nobody is home.
         let toward = q.conjugate().mul_vec3(target.sub(p)).normalize_or_zero()
         let look = if gone { v(0.10*s,0.62,-0.78) } else { v(std.f32.clamp(toward.x,-0.55,0.55)+0.05*sine(t*2.3),0.9,std.f32.clamp(toward.z,-0.35,0.45)) }
@@ -212,8 +227,9 @@ fn Face.animate(mut f: Face, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec
         b.place(mut w,f.lid[i],p,q.mul(rx(swing)),ball.scale(1.10))
         // One brow always arrives before the other.
         visible(mut w,f.brow[i],true)
-        let raise = 0.012*sat(f.lids-0.55)+0.010*hurt+0.007*f.lift
-        let knit = if awake || hurt > 0.2 { -0.34 } else if won { -0.12 } else { 0.24 }
+        let asking = if s == side { glance } else { 0.0 }
+        let raise = 0.012*sat(f.lids-0.55)+0.010*hurt+0.007*f.lift+0.014*asking
+        let knit = if awake || hurt > 0.2 { -0.34 } else if won { -0.12 } else { 0.24-0.64*asking }
         b.place(mut w,f.brow[i],at.add(q.mul_vec3(v(x*1.05,0.110,-0.060-raise-(if i == 0 { 0.003*drowsy } else { 0.0 })).scale(size))),q.mul(ry(knit*s)),math.Vec3.splat(size*(if id == BODY_BEAST { 1.35 } else { 1.0 })))
     }
     let speaks = id != BODY_ROBOT

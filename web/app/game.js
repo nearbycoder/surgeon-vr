@@ -220,6 +220,7 @@ export class Game {
     if(!this.playing||this.transition||this.xr||this.terminal||this.paused)return
     this.paused=true
     this.input.cancel()
+    this.stage.sim.interrupt()
     cancelAnimationFrame(this.raf)
     audio.enable(false)
     this.sheet(sheet,()=>this.resume())

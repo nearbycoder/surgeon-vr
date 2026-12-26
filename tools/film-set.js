@@ -274,10 +274,68 @@ films.hero=async only=>{
 // Anything: "id:step" pairs, a second each.
 films.look=async only=>{for(const p of only.split(',')){const [id,step,after]=p.split(':').map(Number);await clip(id,step,2,{after:after||0})}}
 
-export async function shoot(name,{sheet,only}){
-  F.sheet=sheet;F.every=sheet?20:1
+async function prepare(){
   await game.stage.ready;await Promise.all(['100px Anton','700 40px Barlow','27px Plex'].map(f=>document.fonts.load(f)))
   document.querySelector('#operation').hidden=false
+}
+
+// Four single exposures from the same renderer and hand poses as the films.
+// Each case starts with an intact cover. Stop before the first contact.
+export async function gallery(){
+  await prepare()
+  F.gore=0
+  Object.assign(save.settings,{quality:2,gore:0,mute:true})
+  const files={}
+  const admit=async(id,eye)=>{
+    await open(career.options(save,{id,mode:0,seed:9}),{eye})
+    h.run(65)
+  }
+  const aim=(yaw,tilt)=>{
+    const cy=Math.cos(yaw/2),sy=Math.sin(yaw/2),cx=Math.cos(tilt/2),sx=Math.sin(tilt/2)
+    h.hand[1].q=[-cy*sx,sy*cx,sy*sx,cy*cx]
+  }
+  const still=(name,frames,yaw,pitch,tan,eye,holding=false)=>{
+    cam.to=()=>[yaw,pitch];cam.fast=true;cam.tan=tan;cam.eye=eye
+    h.run(frames)
+    const a=s.state
+    if(!cases[s.options.id].covered||s.settings.gore||a[10]||a[16]||a[21]||a[389]||
+       (holding?a[53]!==0||a[423]<1:a[357]!==0))throw Error(name+' missed the shot. '+h.report())
+    if(board.draw(h.t))stage.gl.setTexture(10,board.canvas)
+    stage.draw(h.t)
+    const src=stage.canvas,out=document.createElement('canvas'),cover=name==='cover'
+    out.width=cover?1200:1280;out.height=cover?630:720
+    if(src.width<out.width*2)throw Error('Capture needs a full resolution render')
+    const c=out.getContext('2d'),height=src.width*out.height/out.width
+    c.imageSmoothingQuality='high'
+    c.drawImage(src,0,(src.height-height)/2,src.width,height,0,0,out.width,out.height)
+    files[cover?'cover.jpg':'shot-'+name+'.webp']=out.toDataURL(cover?'image/jpeg':'image/webp',cover?.90:.86)
+  }
+  await admit(31,1.72)
+  h.take();aim(1.29,.525)
+  h.reach(1,h.world(.053,.109,-.157),{tip:true,near:.01})
+  still('cover',8,-.196,.30,.413,[-.021,1.506,-.36],true)
+
+  await admit(1,1.28)
+  aim(.01,-.11)
+  h.reach(1,()=>[s.state[358]-.01,s.state[359]-.004,s.state[360]+.104],{near:.007,speed:1.25})
+  still('handoff',6,-1.361,.038,.393,[-.322,1.193,-.241])
+
+  await admit(26,1.29)
+  h.hand[0].point=true
+  h.reach(0,h.world(-.138,.106,-.09),{finger:true,near:.009})
+  h.take();aim(1.35,.59)
+  h.reach(1,h.world(.043,.107,-.079),{tip:true,near:.009})
+  still('automaton',2,.002,.652,.424,[-.029,1.316,-.189],true)
+
+  await admit(9,1.52)
+  h.stroll(-1.31,.69);h.run(43)
+  still('emergency-bay',33,-.666,.11,.524,[0,1.635,-.03])
+  return files
+}
+
+export async function shoot(name,{sheet,only}){
+  F.sheet=sheet;F.every=sheet?20:1
+  await prepare()
   const off=new OfflineAudioContext(1,44100,44100)
   wire(await off.decodeAudioData(await (await fetch('/audio/patients.mp3')).arrayBuffer()))
   await films[name](only);await flush()

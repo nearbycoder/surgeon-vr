@@ -51,6 +51,56 @@ test('movement can be turned off',()=>{
   assert.equal(profile({settings:{movement:3}}).settings.movement,0,'an old save learns to walk')
   assert.equal(profile({oriented:false,settings:{movement:3}}).settings.movement,3,'a choice made since is kept')
 })
+test('a pause stops walking and turning until both sticks have been released',()=>{
+  for(const turn of [0,1])play({},{turn},(s,h,a)=>{
+    h.run(24)
+    const still=()=>{near(a[387],0);near(a[388],0);near(a[434],0)}
+    s.pause();h.stick=[1,0];h.turnStick=[1,0];h.run(50);still()
+    s.pause(false);h.run(18);still()
+    h.stick=h.turnStick=null;h.run(8);still()
+    h.stick=[1,0];h.turnStick=[1,0];h.run(24)
+    assert.ok(Math.hypot(a[387],a[388])>.15&&Math.abs(a[434])>.12)
+  })
+})
+test('swinging hands with intermittent tracking never walks the player away from the stool',()=>{
+  for(const movement of [0,1,2,3])play({fingers:true},{movement},(s,h,a)=>{
+    for(let n=0;n<180;n++){
+      h.hand[0].connected=n%64<49
+      for(const i of [0,1]){
+        const side=i?1:-1
+        h.hand[i].at=[side*.39,1.07+side*.12*Math.sin(n*.21),-.1+side*.19*Math.cos(n*.21)]
+      }
+      h.frame()
+      near(a[387],0);near(a[388],0)
+    }
+  })
+})
+test('a reconnect cannot resume an old walk or turn until the stick comes back to centre',()=>{
+  for(const side of [0,1])play({},{turn:2},(s,h,a)=>{
+    const stick=side?'turnStick':'stick',axis=side?434:387
+    h.run(30);h[stick]=[1,0];h.run(24)
+    assert.ok(Math.abs(a[axis])>.15)
+    h.hand[side].connected=false;h.run(18)
+    const stopped=a[axis]
+    h.hand[side].connected=true;h.run(42)
+    near(a[axis],stopped)
+    h[stick]=null;h.run(6);h[stick]=[1,0];h.run(24)
+    assert.ok(Math.abs(a[axis]-stopped)>.15)
+  })
+})
+for(const fingers of [false,true])test('pause and tracking gaps release the rail without moving it, '+(fingers?'fingers':'controllers'),()=>{
+  for(const paused of [false,true])play({fingers,eye:1.14},{},(s,h,a)=>{
+    h.run(36);h.away(0)
+    h.reach(1,h.world(0,.075,.39),{near:.015});h.reach(1,h.world(0,-.015,.35),{near:.008})
+    h.hold(1,true);h.run(6);assert.equal(a[391],1)
+    if(paused)s.pause();else h.hand[1].connected=false
+    h.run(8)
+    h.hand[1].at[1]+=.24;h.hand[1].at[2]-=.16
+    h.hand[1].connected=true;s.pause(false);h.run(10)
+    assert.equal(a[391],0);near(a[382],0);near(a[383],0)
+    h.hold(1,false);h.lift(.09);near(a[382],.09)
+  })
+})
 test('the menu opens in front of the player, wherever they have got to',()=>{
   play({},{},(s,h,a)=>{
     for(const [x,z] of [[1.45,.1],[1.45,-.95]]){

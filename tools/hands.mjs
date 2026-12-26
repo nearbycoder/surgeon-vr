@@ -35,6 +35,7 @@ export class Hands{
     p[abi.IN_MODE]=abi.MODE_VR;p[abi.IN_DEVICE]=abi.DEVICE_QUEST;p[abi.IN_VIEW_COUNT]=2;p[abi.IN_REFRESH_HZ]=this.rate
     this.hand.forEach((h,i)=>{
       const j=abi.IN_HANDS+i*abi.HAND_STRIDE
+      if(h.connected===false){p.fill(0,j,j+abi.HAND_STRIDE);h.last=null;return}
       this.pose(p,j+abi.HAND_GRIP,h.at,h.q)
       if(h.last)p.set(sub(h.at,h.last).map(v=>v*this.rate),j+abi.HAND_LINEAR_VEL)
       h.last=[...h.at]
@@ -42,8 +43,9 @@ export class Hands{
       else{
         p[j+abi.HAND_KIND]=abi.HAND_CONTROLLER;p[j+abi.HAND_TRACKED]=abi.TRACKED_GRIP|abi.TRACKED_AIM
         p[j+abi.HAND_TRIGGER]=h.trigger;p[j+abi.HAND_SQUEEZE]=h.point?1:h.grab
-        p[j+abi.HAND_BUTTONS]=h.menu?abi.BTN_SECONDARY:0
-        if(!i&&this.stick){p[j+abi.HAND_STICK_X]=this.stick[0];p[j+abi.HAND_STICK_Y]=this.stick[1]}
+        p[j+abi.HAND_BUTTONS]=(h.menu?abi.BTN_SECONDARY:0)|(h.primary?abi.BTN_PRIMARY:0)
+        const stick=i?this.turnStick:this.stick
+        if(stick){p[j+abi.HAND_STICK_X]=stick[0];p[j+abi.HAND_STICK_Y]=stick[1]}
         p.copyWithin(j+abi.HAND_AIM,j+abi.HAND_GRIP,j+abi.HAND_GRIP+7)
       }
     })

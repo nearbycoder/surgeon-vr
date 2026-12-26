@@ -173,6 +173,7 @@ fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor,
                 }
                 if !x.bare { g.release_tool(i,a) }
                 g.take_tool(i,id)
+                g.round.glance(i.to_u32())
             }
             return true
         }
