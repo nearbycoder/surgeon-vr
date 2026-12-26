@@ -7,8 +7,10 @@ const groups=[
     ['difficulty','Difficulty',['Relaxed','Standard','Nightmare']],
     ['gore','Blood and splatter',0,2,.05,'×'],
     ['quality','Effects budget',['Low','Balanced','High']],
-    ['volume','Volume',0,1,.01,'%'],
-    ['music','Theatre radio',0,1,.05,'%'],
+    ['volume','Master volume',0,1,.01,'%'],
+    ['music','Music',0,1,.05,'%'],
+    ['dialogue','Voices',0,1,.05,'%'],
+    ['effects','Sound effects',0,1,.05,'%'],
     ['mute','Mute all sound'],
     ['voice','Scrub nurse’s voice'],
     ['patients','Patients talk back'],
@@ -57,8 +59,7 @@ export function preferencesDialog(game,returnTo){
       game.input.cancel()
       game.hud.refresh()
     }
-    audio.set(p.mute?0:p.volume)
-    audio.tune(p.music)
+    audio.configure(save.data.settings)
     save.write()
     if(!game.playing)game.lobby.header()
     returnTo()
@@ -89,8 +90,7 @@ export function preferencesDialog(game,returnTo){
     const key=el.dataset.setting
     p[key]=el.type==='checkbox'?el.checked:Number(el.value)
     if(el.type==='range')el.nextElementSibling.textContent=measurement(p[key],el.dataset.unit)
-    if(key==='volume'||key==='mute')audio.set(p.mute?0:p.volume)
-    if(key==='music')audio.tune(p.music)
+    if(['volume','mute','music','effects','dialogue'].includes(key))audio.configure(p)
   }
   const input=$('#file-input')
   if(input)input.onchange=async()=>{

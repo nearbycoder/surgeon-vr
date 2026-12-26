@@ -4,6 +4,9 @@ import {script,Patient,bodies} from '../dist/app/voices.js'
 import {script as nurseScript} from '../dist/app/coach.js'
 import {patients} from '../dist/audio/patients.js'
 import {nurse} from '../dist/audio/nurse.js'
+import {partner,touch} from '../dist/audio/theatre.js'
+import {WardAudio} from '../dist/app/audio.js'
+import {Bedside} from '../dist/app/bedside.js'
 import {Feel} from '../dist/app/feel.js'
 import {ahead,profile,cleared} from '../dist/app/career.js'
 import {parts,cases} from '../dist/app/catalog.js'
@@ -13,6 +16,80 @@ const blank=()=>{const a=new Float32Array(464);a.fill(0);a[2]=100;for(const i of
 test('everything anybody says has been recorded, and nothing else has',()=>{
   assert.deepEqual(Object.keys(patients).sort(),Object.keys(script()).sort())
   assert.deepEqual(Object.keys(nurse).sort(),Object.keys(nurseScript()).sort())
+})
+test('the new mix defaults preserve old saves and clamp imported levels',()=>{
+  const old=profile({settings:{volume:.2,music:.4,voice:false,mute:true}}).settings
+  assert.deepEqual([old.volume,old.music,old.voice,old.mute,old.dialogue,old.effects],[.2,.4,false,true,1,1])
+  const p=profile({settings:{dialogue:-1,effects:2}}).settings
+  assert.deepEqual([p.dialogue,p.effects],[0,1])
+})
+test('a bare hand, a tray and a switch sound different and emergency beeps keep priority',()=>{
+  const w=new WardAudio(),state=blank(),s={state,settings:{gore:0}},played=[],pulse=[]
+  w.play=(id,gain,pos,detail)=>played.push([id,detail])
+  const cue=(id,hand=99)=>{
+    state[46]=1;state[240]=id;state[244]=hand;state[245]=.6;state[246]=20;state[247]=1
+    return w.events(s,(i,v,d)=>pulse.push([i,d]))
+  }
+  assert.equal(cue(36,0),'')
+  assert.equal(cue(37,1),'pass')
+  assert.equal(cue(38,1),'spare')
+  state[53]=6
+  assert.equal(cue(38,1),'','a swap finishes with a tool')
+  cue(22);cue(28);cue(21);state[11]=1;cue(21);cue(23)
+  assert.deepEqual(played,[[22,'glove'],[22,'glove'],[29,null],[29,null],[22,'tray'],[28,'button'],
+    [21,'monitor'],[21,null],[23,null],[34,undefined]])
+  assert.deepEqual(pulse,[[0,20],[1,20],[1,20],[1,20]])
+  assert.deepEqual([...new Set(played.map(x=>x[1]).filter(Boolean))].sort(),Object.keys(touch).sort())
+})
+test('silent cues follow the live chart, including a drop while the handoff caption is up',()=>{
+  const b=new Bedside(),a=blank(),s={state:a,settings:{mute:true,patients:false},options:{},talk(){}}
+  const seen=new Set()
+  const say=(t,event='',urgent=false)=>{
+    b.converse(s,t,event,urgent)
+    if(!b.line)return ''
+    const key=b.line.key
+    seen.add(key)
+    assert.ok(b.caption(t).includes(partner[key][2]))
+    return key
+  }
+  b.begin(s);a[53]=0
+  assert.equal(say(0,'pass'),'pass')
+  a[53]=15;a[340]=1
+  assert.equal(say(.2,'spare'),'')
+  assert.equal(say(1),'spare')
+  a[52]=0;a[436]=1
+  assert.equal(say(1.1,'pass'),'','a replacement needs no second handoff or rack reminder')
+  a[52]=15;a[436]=0
+  say(4,'spare');assert.equal(say(5),'')
+  a[11]=1;say(6,'',true);a[11]=0
+  assert.equal(say(8),'','a timeout is not a rescue')
+  a[11]=1;say(10,'',true);a[11]=0;a[33]++
+  assert.equal(say(11),'reset')
+  assert.equal(say(12,'',true),'','an alarm interrupts the joke')
+  a[10]=1
+  assert.equal(say(14),'clear')
+  assert.equal(say(19),'')
+  assert.match(b.closing,/receipt/)
+  a[10]=0;a[18]=2;a[20]=17;b.begin(s)
+  assert.equal(say(20),'pan');a[18]=6;a[16]=1
+  assert.equal(say(20.1),'')
+  a[10]=1;assert.equal(say(27),'duck')
+  assert.deepEqual([...seen].sort(),Object.keys(partner).sort())
+  b.begin(s);a[10]=2;assert.equal(say(34),'');assert.equal(b.closing,'')
+  b.begin(s);s.settings.voice=false;a[10]=1;assert.equal(say(45),'')
+})
+test('the original patients get the next close when the joke would repeat',()=>{
+  const b=new Bedside(),a=blank(),s={state:a,settings:{},options:{mode:0},talk(){}}
+  const win=()=>{
+    a[10]=0;b.begin(s);b.converse(s,0,'',false)
+    a[10]=1;b.converse(s,1,'',false)
+    return b.closing
+  }
+  assert.match(win(),/receipt/)
+  assert.match(win(),/Do I get to keep the bits/)
+  assert.match(win(),/receipt/)
+  a[26]=1
+  assert.match(win(),/Do I get to keep the bits/)
 })
 test('patients answer what is done to them, and wait their turn',()=>{
   for(let i=0;i<bodies.length;i++){

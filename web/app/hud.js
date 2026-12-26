@@ -48,7 +48,7 @@ export class Hud {
       </div>
       <button id="incident" hidden data-cmd="fix"><span>${icon('alert',18)}<b></b><strong></strong></span><p></p><em></em></button>
       <div id="notice" hidden role="status"></div>
-      <div id="caption" hidden></div>
+      <div id="caption" role="status" hidden></div>
       <div class="tray">
         <div class="tray-status"><button id="active-tool" data-cmd="tray"></button><span id="tray-info"></span><div id="extras"></div></div>
         <div id="tools">${instruments.map(t=>`<button data-tool="${t.id}" aria-label="${t.name}" title="${t.name} · ${t.guide}">${toolIcon(t.id)}<span>${t.short}</span></button>`).join('')}</div>

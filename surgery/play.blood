@@ -1,5 +1,9 @@
 namespace surgery
 
+fn Round.alarm(mut r: Round) {
+    r.cue(if r.monitor.incident == 9 { SFX_GHOST } else { SFX_ALARM },v(0.3,0.4,-0.42))
+}
+
 pub fn Round.sandbox_command(mut r: Round, action: u32, item: u32) {
     if r.opt.mode != SANDBOX { return }
     if action == 1 && item < PART_COUNT {
@@ -20,6 +24,7 @@ pub fn Round.sandbox_command(mut r: Round, action: u32, item: u32) {
         r.stitches = 0
     } else if action == 5 && item > 0 && item < INCIDENT_COUNT {
         r.monitor.incite(item,r.opt)
+        r.alarm()
     } else if action == 6 {
         r.monitor = Monitor.new(r.chart,r.opt,mut r.dice)
         r.monitor.blood = 100.0
@@ -313,9 +318,7 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         else if r.started || r.opt.mode != CAREER || r.opt.id != 0 {
             r.monitor.step(dt,r.opt,r.skin.spread*(1.0-r.skin.closure),mut r.dice)
         }
-        if r.monitor.events != previous && r.monitor.incident != 0 {
-            r.cue(if r.monitor.incident == 9 { SFX_GHOST } else { SFX_ALARM },v(0.3,0.4,-0.42))
-        }
+        if r.monitor.events != previous && r.monitor.incident != 0 { r.alarm() }
         if r.monitor.codes != coded || r.monitor.result != RUNNING {
             for h in 0..2u32 { r.cancel_action(h) }
             r.tell(0,0.0)

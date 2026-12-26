@@ -63,6 +63,23 @@ test('all six patients watch a handoff, freeze on pause and settle without a pen
   }
   assert.equal(species.size,6)
 })
+test('a handoff, release and replacement emit one cue each on the owning hand',()=>{
+  for(const [,fingers] of devices)for(const left of [false,true]){
+    const cues=[]
+    const capture=s=>{
+      const a=s.state
+      for(let i=0;i<a[46];i++){
+        const j=240+i*8
+        if(a[j]===37||a[j]===38)cues.push([a[j],a[j+4]])
+      }
+    }
+    play(options(veteran({left}),{id:1,mode:0,seed:9}),{fingers,capture,eye:left?1.15:1.65},(s,h)=>{
+      const i=h.main
+      h.run(52);h.take(i);h.away(i);h.release(i);h.away(i);h.take(1-i)
+      assert.deepEqual(cues,[[37,i],[38,i],[37,1-i]])
+    })
+  }
+})
 test('a held drop button across a lost pose needs a fresh press',()=>{
   for(const left of [false,true])for(const viewer of [false,true]){
     play(options(veteran({left}),{id:1,mode:0,seed:9}),{},(s,h)=>{

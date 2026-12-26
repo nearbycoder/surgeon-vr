@@ -1,5 +1,5 @@
 import {cases,instruments,actions,incidents,parts,modes} from './catalog.js'
-import {button,detail,task,stars,failures,obits,choicesHTML,$} from './ui.js'
+import {button,detail,task,stars,failures,obits,choicesHTML,escapeText,$} from './ui.js'
 import {clock,money,rank,numberLabel,ahead} from './career.js'
 import {toolIcon} from './tools.js'
 import {icon} from './icons.js'
@@ -76,6 +76,7 @@ export function discharge(g) {
   const main=chain?'Next emergency':career?'Next operation':'New patient'
   g.dialog.show('result',title,`<div class="result-heading"><strong>${d.chart.patient}</strong>${v.win?stars(a[28]):icon('skull',26)}</div>
     <p class="prose">${line}</p>
+    ${g.bedside.closing?`<p class="unit-block">${escapeText(g.bedside.closing)}</p>`:''}
     <div class="result-stats">${stats.map(([key,num])=>`<div><b>${num}</b><small>${key}</small></div>`).join('')}</div>
     ${v.win&&career?`<div class="receipt"><span>${v.first?'First discharge':'Repeat discharge'}</span><b>+${money(v.cash)}</b><b>+${v.rep} REP</b></div>`:''}
     ${v.referrals?.active?`<p class="unit-block">${v.referrals.completed.length?

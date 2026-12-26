@@ -1,6 +1,7 @@
 import {createXRInput} from '../bxr/host/xr/input.js'
 import {createQuality} from '../bxr/host/xr/adapt.js'
 import {audio} from './audio.js'
+import {nursePosition} from './bedside.js'
 import {Board,Charts} from './board.js'
 import {Coach} from './coach.js'
 import {cases,modes,species,rooms} from './catalog.js'
@@ -47,6 +48,13 @@ export class Immersive {
     this.game.resumeAudio()
   }
   page(mode){
+    if(mode==='play')this.game.resumeAudio()
+    else if(mode!=='result'){
+      this.game.bedside.interrupt()
+      this.game.bedside.feel.reset()
+      this.line=null
+      audio.enable(false)
+    }else this.game.resumeAudio(false)
     this.mode=mode;this.offset=0
     this.s.pause(mode!=='play')
     this.quality.reading=mode!=='play'
@@ -97,25 +105,31 @@ export class Immersive {
     this.charts.draw(this.cards)
     this.game.stage.gl.setTexture(11,this.charts.canvas)
   }
-  // Prompts and the nurse's remarks. She waits for the reel if it is still loading.
+  // The original rehearsal and chart prompts have the same lifetime as
+  // the matching board instructions, even while the reel is loading.
   talk(time){
-    const s=this.s,a=s.state
-    if(s.settings.voice===false){
-      if(audio.talking)audio.hush()
+    const s=this.s,a=s.state,bed=this.game.bedside
+    if(s.settings.voice===false||!audio.active||!audio.dialogue||!audio.volume){
+      audio.hush()
       this.line=null;return
     }
+    // The brief scalpel acceptance can outlast the lesson's gold flash.
+    // Wait for it before asking the coach for the next instruction.
+    if(s.options.lesson&&bed.line?.key==='pass'){this.line=null;return}
     const key=this.coach.listen(s,time,this.mode)
-    if(key)this.line={key,until:time+7,lesson:a[348],mode:this.mode,step:a[16],incident:a[11],code:a[400]}
-    if(!this.line)return
-    // A delayed reel or a talking patient can outlast the prompt.
-    const line=this.line
-    if(time>line.until||line.mode!==this.mode||line.lesson!==a[348]||
-      this.mode==='play'&&(a[349]||line.step!==a[16]||line.incident!==a[11]||line.code!==a[400])){
-      this.line=null;return
+    const old=this.line
+    if(old&&(old.mode!==this.mode||old.lesson!==a[348]||!old.source&&time>old.until||
+      this.mode==='play'&&(a[349]||old.step!==a[16]||old.incident!==a[11]||old.code!==a[400]||
+        old.key==='artery'&&!a[405]||old.key==='take'&&a[357]===99))){
+      if(old.source&&old.source===audio.talking)audio.hush()
+      this.line=null
     }
-    const side=s.settings.left?-1:1
-    if(audio.mouth&&!/flatline|awake|artery|alarm/.test(line.key))return
-    if(audio.speak(line.key,[a[60]+.55*side,a[61]+.48,a[62]-.3]))this.line=null
+    if(key&&/^(flatline|awake|artery|alarm)/.test(key))bed.interrupt()
+    if(bed.line?.key||bed.closing){this.line=null;return}
+    if(key)this.line={key,until:time+(s.options.lesson?5:2),lesson:a[348],mode:this.mode,step:a[16],incident:a[11],code:a[400]}
+    const line=this.line
+    if(!line||line.source||audio.mouth||audio.talking)return
+    if(audio.speak(line.key,nursePosition(s),.08))line.source=audio.talking
   }
   pulse(i,v,d){
     if(this.s.settings.haptics)this.input.pulse(i,v,d)
@@ -136,12 +150,11 @@ export class Immersive {
     const next={height:a[382],offsetZ:a[383],reach:a[384]}
     if(Object.keys(next).some(k=>Math.abs(next[k]-p[k])>.0005))this.change(next)
   }
-  end(){this.production=false;this.fading?.();this.xr.end()}
+  end(){this.production=false;audio.enable(false);this.fading?.();this.xr.end()}
   change(values){
     Object.assign(this.p.settings,preferences({...this.p.settings,...values}))
     this.s.configure(valuesFrom(this.p,this.s))
-    audio.set(this.p.settings.mute?0:this.p.settings.volume)
-    audio.tune(this.p.settings.music)
+    audio.configure(this.p.settings)
     this.game.save.write()
     this.board.dirty=true
   }
@@ -153,7 +166,7 @@ export class Immersive {
   button({cmd,val},i) {
     const g=this.game,s=this.s
     this.pulse(i,.42,28)
-    audio.play(28,.52)
+    audio.play(28,.52,null,'button')
     this.board.dirty=true
     switch(cmd){
       case 'resume':this.page(g.terminal?'result':'play');return
@@ -224,12 +237,17 @@ export class Immersive {
         if(this.last&&this.mode==='play'){
           this.lostAt=now
           s.interrupt()
+          g.bedside.interrupt()
+          g.bedside.feel.reset()
+          this.line=null
+          audio.enable(false)
         }
         this.last=0
         return
       }
       if(this.lostAt!==null){
         if(now-this.lostAt>=350&&this.mode==='play')this.pause()
+        else if(this.mode==='play')g.resumeAudio()
         this.lostAt=null
       }
       const dt=this.last?Math.max(.001,(now-this.last)*.001):1/90
@@ -245,7 +263,7 @@ export class Immersive {
         return
       }
       this.fitted()
-      g.bedside.step(s,now*.001,this.pulse)
+      if(this.mode==='play'||this.mode==='result')g.bedside.step(s,now*.001,this.pulse)
       if(a[10]&&!g.terminal)g.finish()
       else if(a[59]===1){
         if(this.mode==='play')this.pause()

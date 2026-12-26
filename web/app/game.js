@@ -34,6 +34,9 @@ export class Game {
       if(this.playing&&!this.terminal)this.pause()
     })
     window.addEventListener('pagehide',()=>{this.save.write();audio.enable(false)})
+    const quiet=()=>{if(!this.xr&&this.terminal)audio.enable(false)}
+    window.addEventListener('blur',quiet)
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet()})
     this.lobby.xrState()
   }
   settings(back=()=>this.dialog.hide()){preferencesDialog(this,back)}
@@ -44,19 +47,17 @@ export class Game {
       <p>Play seated with motion controllers or tracked hands on supported devices. You can play the same game here with a mouse or touch.</p></div>
       <div class="sheet-actions">${button('back','Got it','check','hot')}</div>`,()=>this.dialog.hide())
   }
-  resumeAudio(){
+  resumeAudio(ambience=true){
     const p=this.save.data.settings
-    audio.set(p.mute?0:p.volume)
-    audio.tune(p.music)
-    if(!p.mute&&!audio.active)audio.enable(true)
-    else if(!p.mute&&audio.ctx?.state==='suspended')audio.unlock()
+    audio.configure(p)
+    audio.enable(!p.mute&&p.volume>0,ambience&&!p.mute)
   }
   mute(){
     const p=this.save.data.settings
     p.mute=!p.mute
     this.stage.sim.settings.mute=p.mute
     if(p.mute)audio.enable(false)
-    else this.resumeAudio()
+    else if(!this.paused&&(!this.xr||this.xr.mode==='play'))this.resumeAudio()
     this.save.write()
     $('[data-cmd="mute"]').innerHTML=icon(p.mute?'mute':'volume')
   }
@@ -67,7 +68,8 @@ export class Game {
     const serial=++this.serial
     cancelAnimationFrame(this.raf)
     this.dialog.hide()
-    this.resumeAudio()
+    audio.begin()
+    this.resumeAudio(false)
     const vr=immersive?this.enter(true):null
     $('#lobby').hidden=true
     $('#operation').hidden=false
@@ -91,6 +93,7 @@ export class Game {
         s.xr=true
         this.xr.admit()
       }else{
+        this.resumeAudio()
         this.last=0
         this.raf=requestAnimationFrame(this.tick)
         this.stage.canvas.focus({preventScroll:true})
@@ -105,13 +108,13 @@ export class Game {
     if(this.xr||this.connecting)return
     if(!this.stage.gl){toast('The renderer is still loading. Enter VR from the operating room.');return}
     this.connecting=true
-    if(!boot){this.paused=true;cancelAnimationFrame(this.raf)}
+    if(!boot){this.paused=true;this.bedside.interrupt();audio.enable(false);cancelAnimationFrame(this.raf)}
     let opened
     try{
       // requestSession runs inside the user's click, before any network awaits.
       const result=openSession({
         mode:'immersive-vr',renderer:this.stage.gl,wants:WANT_HANDS|WANT_VR,targetHz:90,
-        onVisibility:visible=>{if(!visible&&this.xr)this.xr.pause()},
+        onVisibility:visible=>{if(!visible&&this.xr){this.xr.pause();audio.enable(false)}},
         onEnd:()=>{if(this.xr?.xr===opened)this.exitHeadset()}
       })
       opened=await result
@@ -131,6 +134,7 @@ export class Game {
     }finally{this.connecting=false}
   }
   exitHeadset(){
+    audio.enable(false)
     this.xr=null
     const s=this.stage.sim
     if(s){s.xr=false;s.pause(false)}
@@ -164,6 +168,7 @@ export class Game {
   finish(){
     if(this.terminal)return
     this.terminal=true
+    audio.ambience=false;audio.update()
     const s=this.stage.sim
     settle(this.save.data,s)
     this.save.write()
@@ -171,7 +176,6 @@ export class Game {
     const id=this.serial
     setTimeout(()=>{
       if(this.serial===id&&!this.xr&&this.playing){
-        audio.ambience=false;audio.update()
         discharge(this)
       }
     },this.save.data.settings.reduced?30:470)
@@ -221,6 +225,7 @@ export class Game {
     this.paused=true
     this.input.cancel()
     this.stage.sim.interrupt()
+    this.bedside.interrupt()
     cancelAnimationFrame(this.raf)
     audio.enable(false)
     this.sheet(sheet,()=>this.resume())

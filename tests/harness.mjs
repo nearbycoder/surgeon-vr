@@ -43,6 +43,37 @@ export async function start(page){
   await page.locator('#admit [data-cmd=start]').click()
   await page.waitForFunction(()=>game.playing&&!game.transition&&game.stage.frames>0)
 }
+// Observe the real graph after its compressor. Keep a source ledger to
+// distinguish a louder sound from two copies of the same recording.
+export async function hear(page){
+  await page.evaluate(async()=>{
+    window.ward=(await import('./app/audio.js')).audio
+    window.played=[];window.sounding=new Set()
+    const start=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args){
+      const name=Object.keys(ward).find(k=>ward[k]===this.buffer)
+      played.push([name,args[1]||0,args[2]])
+      sounding.add(this)
+      this.addEventListener('ended',()=>sounding.delete(this))
+      return start.apply(this,args)
+    }
+    window.copies=key=>[...sounding].filter(s=>s.buffer===ward[key]).length
+    window.peak=async()=>{
+      const meter=ward.ctx.createAnalyser()
+      meter.fftSize=8192
+      ward.output.connect(meter)
+      const signal=new Float32Array(meter.fftSize)
+      let top=0
+      for(let i=0;i<6;i++){
+        await new Promise(done=>setTimeout(done,55))
+        meter.getFloatTimeDomainData(signal)
+        for(const v of signal)top=Math.max(top,Math.abs(v))
+      }
+      ward.output.disconnect(meter)
+      return top
+    }
+  })
+}
 export async function touchInput(page){
   const cdp=await page.context().newCDPSession(page)
   let point,pressed=false

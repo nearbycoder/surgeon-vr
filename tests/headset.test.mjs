@@ -2,7 +2,7 @@
 import {describe,before,after,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {availableParallelism} from 'node:os'
-import {browser,headset,enter,frames,tap,veteran} from './harness.mjs'
+import {browser,headset,enter,frames,tap,veteran,hear} from './harness.mjs'
 
 let web
 before(async()=>{web=await browser()})
@@ -13,6 +13,59 @@ const waitXR=(page,condition)=>page.waitForFunction(condition,null,{polling:55,t
 
 // Each page is its own patient, so a big machine can see them all at once.
 describe('emulated headsets',{concurrency:Math.max(1,Math.min(4,availableParallelism()>>2))},()=>{
+test('the scrub nurse answers once across both hands and XR menus silence the whole room',async t=>{
+  const p=await web.page(t,{init:headset(),...small})
+  await hear(p)
+  await veteran(p,{left:true,gore:0})
+  await p.evaluate(()=>{
+    game.save.data.records.duck={stars:3,best:100,time:10,count:1}
+    game.lobby.id=1;game.lobby.refresh()
+  })
+  await enter(p)
+  await p.evaluate(async()=>{
+    await ward.loaded
+    const {partner,touch}=await import('./audio/theatre.js')
+    window.heard=(name,key)=>played.filter(([k,at])=>k===name&&at===(name==='partner'?partner:touch)[key][0]).length
+    window.take=async side=>{
+      const a=game.stage.sim.state
+      await until(()=>a[357]===0,'scalpel')
+      for(let n=0;n<4&&a[side==='left'?52:53]!==0;n++){
+        await tick(6);await seek(side,()=>[...a.slice(358,361)],{near:.02})
+        await squeeze(1,side);await squeeze(0,side)
+      }
+    }
+    await take('left')
+  })
+  assert.deepEqual(await p.evaluate(()=>[read('leftTool'),heard('partner','pass'),heard('touch','glove')]),[0,1,1])
+  assert.ok(await p.evaluate(()=>peak())>.001)
+  await p.evaluate(async()=>{
+    await seek('left',spot(-.27,.27,.22))
+    await squeeze(1,'left');await squeeze(0,'left')
+    await until(()=>heard('partner','spare'),'rack reminder')
+    await take('right')
+  })
+  assert.deepEqual(await p.evaluate(()=>[read('rightTool'),heard('partner','pass'),heard('partner','spare'),game.bedside.line?.key||'']),[0,1,1,''])
+  await p.evaluate(()=>game.xr.pause())
+  await waitXR(p,()=>!ward.active&&!sounding.size&&ward.bus.gain.value<.00001&&game.xr.board.buttons.length>0)
+  assert.ok(await p.evaluate(()=>peak())<.0001)
+  await tap(p,'settings')
+  await p.evaluate(async()=>{
+    for(const key of ['effects','dialogue']){
+      const b=game.xr.board.buttons.find(b=>b.cmd==='pref'&&b.val[0]===key&&b.val[1]===-1)
+      onBoard('pref',b.val);await tick(4);press(1);await tick(3);press(0);await tick(4)
+    }
+  })
+  await tap(p,'mute')
+  await tap(p,'mute')
+  assert.deepEqual(await p.evaluate(()=>[ward.effects,ward.dialogue,game.save.data.settings.mute,ward.active,sounding.size]),[.75,.75,false,false,0])
+  await tap(p,'resume')
+  await waitXR(p,()=>copies('count')===1&&copies('ward')===1)
+  assert.ok(await p.evaluate(()=>peak())>.001)
+  await p.evaluate(()=>game.xr.end())
+  await p.waitForFunction(()=>!game.xr&&game.paused&&!sounding.size&&ward.bus.gain.value<.00001)
+  assert.ok(await p.evaluate(()=>peak())<.0001)
+})
+
 test('a first visit goes through orientation by hand, then grabs the first patient’s chart',async t=>{
   const p=await web.page(t,{init:headset(),...small})
   // Hands in the lap. Held up, they would pass the first lesson before it could be read.
@@ -67,6 +120,7 @@ test('a first visit goes through orientation by hand, then grabs the first patie
     return seen
   })
   assert.equal(seen.length,18);assert.equal(new Set(seen).size,18)
+  assert.equal(await p.evaluate(()=>game.bedside.said.has('pass')),true)
   const after=await p.evaluate(()=>({oriented:game.save.data.oriented,wins:game.save.data.wins,height:game.save.data.settings.height,reach:game.save.data.settings.reach,cards:game.xr.cards.length}))
   assert.equal(after.oriented,true);assert.equal(after.wins,0);assert.equal(after.cards,2)
   assert.ok(Math.abs(after.height-.05)<.02,'the table height is kept')
@@ -216,6 +270,7 @@ test('connected Quest controllers without poses cannot walk or keep suction runn
 
 test('loss of the viewer pose pauses a delivery and freezes the monitor until a deliberate retry',async t=>{
   const p=await web.page(t,{init:headset(),...small})
+  await hear(p)
   await veteran(p,{pointing:true,voice:false,patients:true,gore:0})
   await enter(p)
   await p.evaluate(async()=>{
@@ -242,6 +297,7 @@ test('loss of the viewer pose pauses a delivery and freezes the monitor until a 
   assert.equal(await p.evaluate(()=>game.bedside.line),null)
   await p.evaluate(()=>{window.missing=0;window.lost=true;atGuide();press(0)})
   await waitXR(p,()=>missing>=3&&performance.now()-game.xr.lostAt>450)
+  assert.equal(await p.evaluate(()=>!ward.active&&!ward.record&&!ward.room&&!ward.mouth),true)
   await p.evaluate(()=>{window.lost=false})
   await waitXR(p,()=>game.xr.mode==='pause'&&game.stage.monitor.still)
   const clock=await state(p,'clock')
@@ -249,6 +305,7 @@ test('loss of the viewer pose pauses a delivery and freezes the monitor until a 
   await frames(p,52)
   assert.deepEqual(await p.evaluate(()=>[read('progress'),read('rightCargo'),read('clock'),game.stage.monitor.last]),[0,99,clock,last])
   await tap(p,'resume')
+  await waitXR(p,()=>copies('count')===1&&copies('ward')===1)
   await p.evaluate(()=>{device.primaryInputMode='hand';atGuide()});await frames(p,8)
   await p.evaluate(()=>press(1));await waitXR(p,()=>read('rightCargo')===4)
   await p.evaluate(()=>atGuide());await frames(p,24)

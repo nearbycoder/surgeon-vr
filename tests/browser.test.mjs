@@ -1,6 +1,6 @@
 import test,{before,after} from 'node:test'
 import assert from 'node:assert/strict'
-import {browser,start,touchInput,headset} from './harness.mjs'
+import {browser,start,touchInput,headset,hear} from './harness.mjs'
 
 let web
 before(async()=>{web=await browser()})
@@ -8,6 +8,116 @@ after(async()=>{await web?.close()})
 const focus=page=>page.locator('#focus').evaluate(e=>{const b=e.getBoundingClientRect();return [b.left,b.top]})
 const widthOk=page=>page.evaluate(()=>document.body.scrollWidth<=innerWidth+1)
 const state=(page,field)=>page.evaluate(k=>game.stage.sim.get(k),field)
+
+test('gesture unlock, three mix controls, pause, radio handover and restart use one audio graph',async t=>{
+  const p=await web.page(t,{width:850,height:560,scale:.5})
+  await hear(p)
+  assert.equal(await p.evaluate(()=>!ward.ctx&&!played.length),true)
+  await start(p)
+  const clips=await p.evaluate(async()=>{
+    await ward.loaded
+    const {partner,touch}=await import('./audio/theatre.js')
+    const levels=[]
+    for(const [buffer,list] of [[ward.partner,partner],[ward.touch,touch],[ward.count,[[0,40]]]]){
+      let end=-1
+      for(const [at,d] of Object.values(list)){
+        if(at<=end||at+d>buffer.duration+.001)throw Error('Invalid recording range')
+        end=at+d
+        const samples=buffer.getChannelData(0).subarray(at*buffer.sampleRate,end*buffer.sampleRate)
+        let top=0
+        for(const x of samples)top=Math.max(top,Math.abs(x))
+        levels.push(top)
+      }
+    }
+    return levels
+  })
+  assert.equal(clips.length,11)
+  assert.ok(clips.every(v=>v>.08&&v<.98),String(clips))
+  const heard=await p.evaluate(()=>peak())
+  assert.ok(heard>.001&&heard<1,String(heard))
+  assert.deepEqual(await p.evaluate(()=>[copies('count'),copies('radio'),copies('ward')]),[1,0,1])
+  assert.deepEqual(await p.evaluate(()=>{
+    const pos=[0,1,-.5]
+    ward.speak('take',pos,.5);ward.groan('human.lift.0',pos)
+    const patient=!!ward.mouth&&!ward.talking
+    ward.speak('pass',pos,0)
+    return [patient,!!ward.talking&&!ward.mouth]
+  }),[true,true])
+  await p.evaluate(()=>dispatchEvent(new Event('blur')))
+  await p.waitForFunction(()=>game.paused&&!sounding.size&&ward.bus.gain.value<.00001)
+  assert.ok(await p.evaluate(()=>peak())<.0001)
+  await p.locator('#dialog [data-cmd=settings]').click()
+  for(const key of ['music','effects','dialogue'])await p.locator('#pref-'+key).press('Home')
+  await p.locator('#dialog [data-cmd=apply]').click()
+  await p.getByRole('button',{name:'Resume'}).click()
+  assert.deepEqual(await p.evaluate(()=>[ward.volume,ward.music,ward.effects,ward.dialogue,ward.bus.gain.value]),[.7,0,0,0,0])
+  assert.ok(await p.evaluate(()=>peak())<.0001)
+  const levels=await p.evaluate(async()=>{
+    const set=(effects,dialogue)=>{
+      Object.assign(game.save.data.settings,{effects,dialogue})
+      game.resumeAudio()
+    }
+    set(0,1)
+    ward.play(23)
+    const quiet=await peak()
+    ward.speak('pass',[0,1,-.5],0)
+    const voice=await peak()
+    set(1,0)
+    const silent=ward.speak('pass',[0,1,-.5],0)
+    ward.play(22,1,null,'tray')
+    return [quiet,voice,silent,await peak()]
+  })
+  assert.ok(levels[0]<.0001&&levels[1]>.001&&!levels[2]&&levels[3]>.001,String(levels))
+  await p.evaluate(()=>{
+    // The last fraction of the real cue, followed by the old looping radio.
+    ward.opening=ward.count.duration-.25
+    game.save.data.settings.music=.5
+    game.resumeAudio()
+  })
+  await p.waitForFunction(()=>copies('count')===0&&copies('radio')===1)
+  assert.ok(await p.evaluate(()=>peak())>.001)
+  await p.evaluate(()=>{Object.assign(game.save.data.settings,{effects:1,dialogue:1});game.retry()})
+  await p.waitForFunction(()=>game.serial===2&&game.input.live&&copies('radio')===0&&copies('count')===1&&copies('ward')===1)
+  assert.equal(await p.evaluate(()=>played.filter(([k,at])=>k==='count'&&!at).length),2)
+  await p.locator('#hud [data-cmd=mute]').click()
+  await p.waitForFunction(()=>!ward.active&&!sounding.size&&ward.bus.gain.value<.00001)
+  assert.ok(await p.evaluate(()=>peak())<.0001)
+  await p.locator('#hud [data-cmd=mute]').click()
+  await p.waitForFunction(()=>copies('count')===1&&copies('ward')===1)
+  assert.ok(await p.evaluate(()=>peak())>.001)
+})
+
+test('touch play keeps captions when audio is unavailable and skips late and corrupt recordings',async t=>{
+  const phone={width:390,height:844,touch:true,scale:.5}
+  for(const init of [
+    'window.AudioContext=class {constructor(){throw Error("unsupported")}}',
+    `const original=window.fetch
+     window.fetch=async(...args)=>{
+       const url=String(args[0])
+       if(url.endsWith('/count.mp3'))throw TypeError('offline')
+       if(url.endsWith('/touch.mp3'))return new Response('corrupt')
+       if(url.endsWith('/partner.mp3'))await new Promise(done=>window.deliver=done)
+       return original(...args)
+     }`
+  ]){
+    const p=await web.page(t,{...phone,init})
+    await hear(p);await start(p)
+    await p.waitForFunction(()=>game.bedside.said.has('pan'))
+    assert.match(await p.locator('#caption').textContent(),/Red pan for the duck/)
+    const tool=await touchInput(p)
+    await tool.move(...await focus(p));await tool.down()
+    await p.waitForFunction(()=>game.stage.sim.get('rightCargo')===4)
+    await tool.move(...await focus(p));await tool.up()
+    await p.waitForFunction(()=>game.stage.sim.get('progress')===1)
+    if(await p.evaluate(()=>!!window.deliver)){
+      await p.evaluate(async()=>{deliver();await ward.loaded})
+      await p.waitForFunction(()=>copies('radio')===1)
+      assert.deepEqual(await p.evaluate(()=>[ward.touch,ward.count,!!ward.partner,played.some(([k])=>k==='partner')]),[null,null,true,false])
+      assert.ok(await p.evaluate(()=>peak())>.001)
+    }else assert.equal(await p.evaluate(()=>played.length),0)
+    await p.evaluate(()=>game.leave())
+  }
+})
 
 test('hospital website, live models, records, ads and direct play links',async t=>{
   const p=await web.page(t,{url:''})
@@ -123,6 +233,7 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' completes a full 
   assert.equal(await p.locator('.task-progress i').evaluate(e=>e.style.width),'100%')
   assert.equal(await p.locator('#incident').isVisible(),false)
   assert.match(await p.locator('#dialog').textContent(),/bonus points · Pay includes \$\d+ in tips/)
+  assert.match(await p.locator('#dialog').textContent(),/Patient discharged\. Duck detained\./)
   await p.reload()
   await p.waitForFunction(()=>document.querySelector('#admit h2')?.textContent)
   assert.match(await p.locator('#wallet').textContent(),new RegExp(String(cash)))
@@ -176,7 +287,10 @@ test('an expired daily chart retries the same patient and a rescue keeps its pla
 
 test('sandbox supplies, triggerable events, pause, restart and entrance',async t=>{
   const p=await web.page(t,{url:'play.html?mode=2&room=3'})
+  await hear(p)
+  await p.evaluate(()=>Object.assign(game.save.data.settings,{volume:1,music:1}))
   await start(p)
+  await p.evaluate(()=>ward.loaded)
   assert.equal(await state(p,'room'),3)
   await p.locator('#hud [data-cmd=lab]').click()
   await p.locator('#donor').selectOption('17')
@@ -186,6 +300,12 @@ test('sandbox supplies, triggerable events, pause, restart and entrance',async t
   await p.locator('#fault').selectOption('1')
   await p.locator('#dialog [data-cmd=fault]').click()
   await p.waitForFunction(()=>game.stage.sim.get('incident')===1)
+  const alarm=await p.evaluate(async()=>{
+    const {cues}=await import('./audio/cues.js')
+    const top=await peak()
+    return [played.filter(([k,at])=>k==='sounds'&&at===cues[23][0]).length,ward.dial.gain.value,ward.alert.gain.value,top]
+  })
+  assert.ok(alarm[0]===1&&alarm[1]<.2&&alarm[2]===1&&alarm[3]>.001&&alarm[3]<.9,String(alarm))
   const reset=await p.evaluate(()=>{
     const s=game.stage.sim,b=game.stage.canvas.getBoundingClientRect()
     const [x,y]=s.camera.project(.295,.048,-.331,s.settings)
@@ -193,6 +313,10 @@ test('sandbox supplies, triggerable events, pause, restart and entrance',async t
   })
   await p.mouse.click(...reset)
   await p.waitForFunction(()=>!game.stage.sim.get('incident'))
+  assert.equal(await p.evaluate(()=>game.bedside.said.has('reset')),true)
+  assert.equal(await p.evaluate(()=>ward.warnings.size),0)
+  const recovery=await p.evaluate(()=>peak())
+  assert.ok(recovery>.001&&recovery<.9,String(recovery))
   await p.keyboard.press('p')
   await p.locator('#dialog [data-cmd=retry]').click()
   await p.waitForFunction(()=>game.serial===2&&!game.transition&&!game.paused)

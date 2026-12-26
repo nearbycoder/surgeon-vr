@@ -40,8 +40,13 @@ Run `npm run build` again to include the refreshed stills in the site.
 
 ## Credits
 
-The nurse and patients speak with a [Piper](https://github.com/rhasspy/piper) voice trained on the public-domain LJ
-Speech recordings. Letters are Barlow Condensed, Anton, Space Grotesk, IBM Plex Mono and B612, all under the SIL
+The original orientation, chart prompts and patients use a [Piper](https://github.com/rhasspy/piper) voice trained
+on the public-domain LJ Speech recordings. The robot nurse’s [six new replies](web/audio/partner.mp3) use an
+adult VoiceCaster catalog voice. Sound also supplied [Instrument Count](web/audio/count.mp3), the 40-second
+opening before the theatre radio takes over, and the [tray, glove and monitor recordings](web/audio/touch.mp3).
+The [cue sheet](web/audio/theatre.js) includes the captions and clip timings.
+
+Letters are Barlow Condensed, Anton, Space Grotesk, IBM Plex Mono and B612, all under the SIL
 Open Font License. The code is under the [MIT license](LICENSE).
 
 Created in [T3 Code](https://t3.codes).

@@ -15,6 +15,11 @@ pub const SFX_GHOST: u32 = 27
 pub const SFX_TICK: u32 = 28
 pub const SFX_DROP: u32 = 29
 pub const SFX_HEART: u32 = 30
+/// Slots 31–35 are secondary effects on the Foley reel. A rack pickup,
+/// a nurse handoff and a released instrument have different replies.
+pub const SFX_GRIP: u32 = 36
+pub const SFX_HANDOFF: u32 = 37
+pub const SFX_RELEASE: u32 = 38
 /// Felt, never heard.
 pub const FEEL: u32 = 63
 

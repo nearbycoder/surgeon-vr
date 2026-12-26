@@ -222,6 +222,16 @@ test "the porter resolves a call without penalizing the player" {
     assert r.monitor.incident == 0 && r.monitor.failed_events == 0 && r.monitor.saves == 1
 }
 
+test "forced incidents sound the same alarm once, including the ghost" {
+    let r = Round.new(Options { mode:SANDBOX })
+    for id in 1..INCIDENT_COUNT {
+        r.count = 0
+        r.sandbox_command(5,id)
+        let expected = if id == 9 { SFX_GHOST } else { SFX_ALARM }
+        assert r.count == 1 && r.cues[0].id == expected
+    }
+}
+
 test "a stock refresh cancels a held donor and resets the active layer" {
     let r = Round.new(Options {mode:SANDBOX})
     r.choose(1,OP_LIFT)
@@ -270,6 +280,20 @@ test "the scrub nurse only hands over what a lesson is about" {
     }
     for action in 0..TOOL_COUNT { assert Lesson {}.working(action) }
     assert rehearsal().count == 5 && rehearsal().covered
+}
+
+test "the handoff sounds once in the receiving hand and keeps the grip pulse" {
+    for h in 0..2u32 {
+        let r = Round.new(Options {})
+        r.hands[h.to_u64()].equip(BARE)
+        r.count = 0
+        r.choose(h,OP_TRACE,SFX_HANDOFF)
+        r.choose(h,OP_TRACE,SFX_HANDOFF)
+        assert r.count == 1 && r.cues[0].id == SFX_HANDOFF && r.cues[0].hand == h
+        assert r.cues[0].intensity == instrument(OP_TRACE).pulse
+        r.choose(h,OP_SNIP)
+        assert r.count == 2 && r.cues[1].id == SFX_GRIP
+    }
 }
 
 test "a patient who stops can be thumped back, each time with more effort" {

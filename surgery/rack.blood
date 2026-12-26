@@ -116,18 +116,18 @@ fn Game.release_tool(mut g: Game, i: u64, a: bxr.interact.Actor) {
     g.round.hands[i].equip(BARE)
     g.contact[i] = false
     g.consumed[i] = true
-    g.round.cue(SFX_DROP,g.bench.local(center),i.to_u32(),0.37)
+    g.round.cue(SFX_RELEASE,g.bench.local(center),i.to_u32(),0.37)
 }
 
-fn Game.take_tool(mut g: Game, i: u64, id: u32) {
+fn Game.take_tool(mut g: Game, i: u64, id: u32, sound: u32 = SFX_GRIP) {
     let same = id == g.round.hands[i].tool
     if id == g.nurse.tool { g.nurse.out = 0.0; g.nurse.tool = NONE }
     g.armed[i] = 0.0
     g.letting[i] = 0.0
     // Picking anything up counts as finding the lost one.
     if g.round.physical && g.round.monitor.incident == 3 { g.round.monitor.resolve(); g.round.tell(8) }
-    g.round.choose(i.to_u32(),id)
-    if same { g.round.cue(SFX_PAN,g.round.hands[i].tip,i.to_u32(),0.38) }
+    g.round.choose(i.to_u32(),id,sound)
+    if same { g.round.cue(sound,g.round.hands[i].tip,i.to_u32(),0.38) }
     g.consumed[i] = true
 }
 
@@ -172,7 +172,7 @@ fn Game.reach_tool(mut g: Game, mut w: bxr.World, i: u64, a: bxr.interact.Actor,
                     if g.dropped[j].active && g.dropped[j].id == id { g.dropped[j].active = false; break }
                 }
                 if !x.bare { g.release_tool(i,a) }
-                g.take_tool(i,id)
+                g.take_tool(i,id,SFX_HANDOFF)
                 g.round.glance(i.to_u32())
             }
             return true

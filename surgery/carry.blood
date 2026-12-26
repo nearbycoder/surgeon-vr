@@ -71,13 +71,13 @@ pub fn Hand.equip(mut h: Hand, tool: u32) {
     h.jaw = 0.0
 }
 
-pub fn Round.choose(mut r: Round, hand: u32, tool: u32) {
+pub fn Round.choose(mut r: Round, hand: u32, tool: u32, sound: u32 = SFX_GRIP) {
     if hand >= 2 || tool >= TOOL_COUNT || r.hands[hand.to_u64()].tool == tool { return }
     r.cancel_action(hand)
     let i = hand.to_u64()
     r.hands[i].equip(tool)
     if r.message == 5 && accepts(r.target,tool,r.opt) { r.tell(0,0.0) }
-    r.cue(SFX_PAN, r.hands[i].tip, hand, 0.38)
+    r.cue(sound, r.hands[i].tip, hand, 0.38)
 }
 
 pub fn Round.loose_slot(r: Round) -> u64 {

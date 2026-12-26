@@ -182,17 +182,18 @@ export class Board {
       ['offsetX','Slide sideways',.05,'cm'],['offsetZ','Slide closer',.05,'cm'],
       ['movement','Movement',['Both','Smooth','Teleport','Off']],['turn','Turning',['30° snap','45° snap','Smooth']]
     ]:[
-      ['gore','Blood',.25,'×'],['volume','Audio',.1,'%'],['precision','Precision',.1,'×'],
-      ['auto','Auto equip'],['guide','Target hints'],['left','Left handed'],['voice','Nurse’s voice'],['reduced','Reduce motion'],['music','Radio',.25,'%'],['patients','Patients talk']
+      ['gore','Blood',.25,'×'],['precision','Precision',.1,'×'],['auto','Auto equip'],['guide','Target hints'],
+      ['left','Left handed'],['reduced','Reduce motion'],['volume','Master volume',.1,'%'],['music','Music',.25,'%'],
+      ['dialogue','Voices',.25,'%'],['effects','Sound effects',.25,'%'],['voice','Nurse’s voice'],['patients','Patients talk']
     ]
     choices.forEach(([k,label,step,unit],i)=>{
-      const tight=choices.length>8,h=tight?60:67
-      const x=28+(i%2)*604,y=(tight?137:144)+Math.floor(i/2)*(tight?72:85)
+      const tight=choices.length>8,h=tight?52:67
+      const x=28+(i%2)*604,y=(tight?136:144)+Math.floor(i/2)*(tight?61:85)
       const options=Array.isArray(step)
       const v=p[k]
       const value=options?step[v]:!step?v?'On':'Off':unit==='×'?Number(v).toFixed(2)+unit:Math.round(v*(unit==='°'?180/Math.PI:100))+unit
-      this.text(label,x,y+33,24,text,204)
-      this.text(value,x+286,y+33,23,mint,174,'center')
+      this.text(label,x,y+h/2,24,text,204)
+      this.text(value,x+286,y+h/2,23,mint,174,'center')
       if(step)this.button(x+386,y,84,h,'−','pref',[k,-1,step],'base',31)
       this.button(x+(step?481:386),y,step?84:179,h,step?'+':'Toggle','pref',[k,1,step],'base',step?31:22)
     })
@@ -203,7 +204,7 @@ export class Board {
       this.button(899,505,317,77,'Resume','resume',0,'hot')
       return
     }
-    this.button(29,505,400,77,'Mute / unmute','mute')
+    this.button(29,505,400,77,p.mute?'Unmute':'Mute all sound','mute')
     this.button(446,505,422,77,'Table & reach','comfort')
     this.button(885,505,331,77,'Resume','resume',0,'hot')
   }

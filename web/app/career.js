@@ -8,7 +8,7 @@ const bound=(v,lo,hi,d=lo)=>typeof v==='number'&&Number.isFinite(v)?Math.min(hi,
 const whole=(v,hi=999999999)=>Math.floor(bound(v,0,hi))
 const limits={gore:[0,2],quality:[0,2],precision:[.7,1.6],volume:[0,1],music:[0,1],difficulty:[0,2],height:[-.34,.34],
   yaw:[-Math.PI,Math.PI],reach:[.65,1.7],zoom:[.7,1.6],offsetX:[-.3,.3],offsetZ:[-.32,.32],
-  movement:[0,3],turn:[0,2],pitch:[.42,1.52]}
+  movement:[0,3],turn:[0,2],pitch:[.42,1.52],dialogue:[0,1],effects:[0,1]}
 export const prefs={...defaults,haptics:true,mute:false}
 export const numberLabel=n=>String(n).padStart(2,'0')
 export const money=n=>'$'+Math.floor(n).toLocaleString('en-US')
