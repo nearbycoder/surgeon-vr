@@ -253,6 +253,42 @@ test('switching thumbs between seated handoffs requires a continuous gesture or 
     assert.deepEqual([a[434],a[52],a[53],a[357]],[stopped,0,BARE,99])
   })
 })
+test('cancelling or landing a teleport leaves the other thumb at rest until raised again',()=>{
+  for(const [i,land] of [[0,false],[1,true]])play(options(veteran({turn:2}),{id:1,seed:4}),{fingers:true,eye:1.12,rate:90},(s,h)=>{
+    const a=h.a,j=1-i,side=i?1:-1,arc=h.hand[i],other=h.hand[j]
+    const thumb=roll=>{other.sign={index:.95,rest:.9,thumb:1,q:h.upright(j,0,0,-side*roll)}}
+    arc.at=[side*.33,h.eye-.21,-.12];other.at=[-side*.33,h.eye+.025,-.12];h.run(36)
+    thumb(0);h.run(40)
+    h.shape(i,{index:0,rest:1,thumb:1,q:h.upright(i,-side*2.4,-.73)},.3);h.run(36)
+    assert.deepEqual([a[433],a[428+j]],[1,1])
+    const target=[a[430],a[432]],yaw=a[434]
+    other.connected=false;h.run(13)
+    other.connected=true;thumb(1);h.run(20)
+    assert.equal(a[433],1)
+    if(land)arc.sign.thumb=0
+    else arc.sign.rest=.05
+    h.run(60)
+    assert.deepEqual([a[387],a[388]],land?target:[0,0])
+    assert.equal(a[434],yaw)
+    arc.sign=null;thumb(0);h.run(36);thumb(1);h.run(30)
+    assert.ok((a[434]-yaw)*side>.2)
+  })
+})
+test('a brief loss of the headset view cancels a raised thumb even when the hand stays connected',()=>{
+  play(options(veteran({turn:2}),{id:1,seed:4}),{fingers:true,eye:1.12,rate:90},(s,h)=>{
+    const a=h.a,right=h.hand[1]
+    right.at=[.33,.94,-.12];h.run(36)
+    right.sign={index:.95,rest:.9,thumb:1,q:h.upright(1,0,0)};h.run(40)
+    assert.equal(a[429],1)
+    const yaw=a[434]
+    s.interrupt()
+    right.sign.q=h.upright(1,0,0,1);h.run(60)
+    assert.equal(a[434],yaw)
+    right.sign.q=h.upright(1,0,0);h.run(36)
+    right.sign.q=h.upright(1,0,0,1);h.run(30)
+    assert.ok(a[434]<yaw-.2)
+  })
+})
 test('orientation waits. Doing nothing never finishes a lesson, harms Bert or ends the case',()=>{
   play(lesson(profile()),{},(s,h)=>{
     h.reach(0,h.world(-.3,-.1,.3));h.reach(1,h.world(.3,-.1,.3))

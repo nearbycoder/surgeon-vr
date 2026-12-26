@@ -428,7 +428,10 @@ priv fn Locomotion.in_headset(
     // Sticks do what they always did, unless a hand has the arc.
     let slide: f32 = 0.0
     let out = Moved { jumped: landed.is_some(), turned: 0.0, landed }
-    if !signing {
+    if signing {
+        // Neither thumb is steering during the arc. Require a fresh raise after it ends.
+        l.lean = [Lean {}; 2]
+    } else {
         out = l.sticks(mut w, mut rig, acts, head, dt)
     }
     if !signing && !out.jumped {

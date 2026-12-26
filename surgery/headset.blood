@@ -88,14 +88,16 @@ fn Game.headset(mut g: Game, mut w: bxr.World, f: bxr.input.Frame) -> [Pointer;2
     // Hands over the patient are working. A bare hand can still sign its way out from
     // beside the table or above it, because it has no stick to walk with.
     let posted = g.posted() && g.lesson.id != L_WALK
-    let moves = g.controls[12] != 3.0 && !g.round.paused
+    // A missing viewer pose skips the hand samples too, even on a gap too short to pause.
+    let interrupted = g.round.paused || g.controls[48] > 0.0
+    let moves = g.controls[12] != 3.0 && !interrupted
     let strolling = moves && !posted
     let signs = moves && (!posted || g.lesson.id == 0 || g.lesson.id > L_BREAK)
     g.locomotion.hand_turn = signs
     g.locomotion.hand_teleport = signs
     g.locomotion.hint.on = strolling
     // Muting gestures alone leaves both sticks live, including snap turns.
-    if g.round.paused || g.controls[48] > 0.0 { g.locomotion.teleport.cancel(mut w) }
+    if interrupted { g.locomotion.teleport.cancel(mut w) }
     let returning = [!g.reach[0].live,!g.reach[1].live]
     for i in 0..2u64 {
         // A gaze pointer can stand in for a missing controller, but it

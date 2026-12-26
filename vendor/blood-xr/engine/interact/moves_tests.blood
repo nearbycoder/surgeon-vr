@@ -972,3 +972,31 @@ test "the other thumb must rearm after losing tracking during a turn" {
         assert m.turned < -0.2
     }
 }
+
+test "an arc forgets the other thumb on both cancellation and landing" {
+    for hz in RATES {
+        for land in [false, true] {
+            let m = mover(hz)
+            m.ease(1, thumb_up(1, 0.0), 0.25)
+            m.wait(0.3)
+            m.ease(0, ell(0, 0.1, 0.0), 0.3)
+            m.wait(0.4)
+            assert m.l.teleport.aiming().is_some()
+            m.hands[1].seen = false
+            m.wait(0.14)
+            m.hands[1] = thumb_up(1, 1.0)
+            m.wait(0.2)
+            assert m.l.teleport.aiming().is_some()
+            if land { m.hands[0].thumb = 0.0 } else { m.hands[0].rest = 0.05 }
+            m.wait(0.65)
+            assert m.l.teleport.aiming() is .None
+            assert m.landed.is_some() == land
+            assert m.turned == 0.0
+            m.ease(1, thumb_up(1, 0.0), 0.24)
+            m.wait(0.28)
+            m.ease(1, thumb_up(1, 1.0), 0.24)
+            m.wait(0.35)
+            assert m.turned < -0.2
+        }
+    }
+}
