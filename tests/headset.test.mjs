@@ -173,6 +173,47 @@ test('pointing from afar with Quest 3 controllers completes surgery, settles and
   await p.waitForFunction(()=>game.input.live&&game.stage.sim.get('elapsed')>.3)
 })
 
+test('connected Quest controllers without poses cannot walk or keep suction running',async t=>{
+  const p=await web.page(t,{init:headset(),...small})
+  await veteran(p,{pointing:true,voice:false,gore:0})
+  await enter(p)
+  const sample=await p.evaluate(async()=>{
+    const abi=await import('./bxr/host/abi.js')
+    const get=XRFrame.prototype.getPose
+    const spaces=Object.values(device.controllers).flatMap(({inputSource:s})=>[s.gripSpace,s.targetRaySpace])
+    let missing=false
+    XRFrame.prototype.getPose=function(space,...args){
+      if(missing&&spaces.includes(space))return null
+      return get.call(this,space,...args)
+    }
+    const raw=(i,k)=>game.xr.s.x.input[abi.IN_HANDS+i*abi.HAND_STRIDE+k]
+    const state=()=>[game.xr.s.state[387],read('progress'),read('rightCargo'),read('meter')]
+    atGuide();await tick(7)
+    missing=true;press(1);await tick(6)
+    const unseen=read('rightCargo')
+    missing=false;await tick(6)
+    const held=read('rightCargo')
+    press(0);await tick(6);press(1);await until(()=>read('rightCargo')===4,'the duck')
+    atGuide();await tick(14);press(0);await until(()=>read('progress')===1,'delivery')
+    atGuide();await tick(7);press(1);await until(()=>read('meter')>.04,'suction')
+    const before=state(),start=read('clock')
+    missing=true;stick(1,0);await until(()=>read('clock')>start+.55,'tracking gap')
+    const input=[raw(0,abi.HAND_KIND),raw(0,abi.HAND_TRACKED),raw(0,abi.HAND_STICK_X),
+                 raw(1,abi.HAND_KIND),raw(1,abi.HAND_TRACKED),raw(1,abi.HAND_TRIGGER)]
+    const during=state()
+    missing=false;await tick(10)
+    return {unseen,held,input,before,during,back:state()}
+  })
+  assert.deepEqual(sample.input,[1,0,1,1,0,1])
+  assert.deepEqual([sample.unseen,sample.held],[99,99])
+  assert.deepEqual(sample.during,sample.before)
+  assert.deepEqual(sample.back,sample.before)
+  await p.evaluate(async()=>{stick(0,0);press(0);await tick(6);atGuide();await tick(6);press(1)})
+  await waitXR(p,()=>read('progress')===2)
+  await p.evaluate(()=>{press(0);stick(1,0)})
+  await waitXR(p,()=>game.xr.s.state[387]>.12)
+})
+
 test('loss of the viewer pose pauses a delivery and freezes the monitor until a deliberate retry',async t=>{
   const p=await web.page(t,{init:headset(),...small})
   await veteran(p,{pointing:true,voice:false,patients:true,gore:0})

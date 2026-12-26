@@ -78,6 +78,21 @@ pub fn bxr_frame(
     let (lease,s) = open(h)
     if s.games.is_empty() { s.games.push(new_game(mut s.world,Options {})) }
     let f = bxr.input.Frame.decode(input)
+    // A connected controller can keep sending buttons and axes after both
+    // poses disappear. Let the tracker handle that gap like a disconnect,
+    // including its short grip grace. Independent pointers still work.
+    if f.mode == bxr.abi.MODE_VR {
+        for i in 0..2u64 {
+            let h = f.hands[i]
+            if h.kind != bxr.abi.HAND_CONTROLLER || (h.tracked & (bxr.abi.TRACKED_GRIP | bxr.abi.TRACKED_AIM)) != 0 { continue }
+            f.hands[i] = bxr.input.Hand {
+                kind: bxr.abi.HAND_NONE, tracked: 0, buttons: 0, touches: 0
+                trigger: 0.0, squeeze: 0.0, stick: math.Vec2.ZERO
+                grip: bxr.input.Pose.IDENTITY, aim: bxr.input.Pose.IDENTITY
+                linear_vel: math.Vec3.ZERO, angular_vel: math.Vec3.ZERO
+            }
+        }
+    }
     s.world.rig.apply(mut f)
     bxr.input.write_views(f, mut input)
     s.world.begin()

@@ -22,17 +22,19 @@ const play=(o,extra,run)=>{
   try{return run(s,new Hands(s,extra))}finally{s.free()}
 }
 
-for(const [name,fingers] of devices)test('only a continuous grip can deliver the duck with '+name,()=>{
+for(const [name,fingers,occluded] of [...devices,['connected controllers without poses',false,true]])test('only a continuous grip can deliver the duck with '+name,()=>{
   for(const gap of ['blink','release','jump','pause','lost'])play(options(veteran(),{id:0,mode:0,seed:3}),{fingers,eye:1.14},(s,h)=>{
     const a=h.a,hand=h.hand[1]
     h.run(36);h.away(0)
     h.reach(1,()=>h.world(a[64],a[65],a[66]),{near:.007})
     h.hold(1,true);h.run(6);assert.equal(a[57],4)
-    if(gap==='pause')s.pause();else hand.connected=false
+    if(gap==='pause')s.pause()
+    else if(occluded)hand.tracked=0
+    else hand.connected=false
     h.run(gap==='lost'?32:8)
     if(gap!=='blink')hand.at[0]+=.325
     if(gap==='pause'||gap==='release')hand.grab=0
-    hand.connected=true;s.pause(false);h.run(10)
+    hand.connected=true;hand.tracked=undefined;s.pause(false);h.run(10)
     assert.equal(a[16],0,gap)
     assert.equal(a[57],gap==='blink'?4:99,gap)
     if(gap==='blink'){

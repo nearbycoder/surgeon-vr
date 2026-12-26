@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compiled} from '../tools/bench.mjs'
 import {Hands} from '../tools/hands.mjs'
+import {TRACKED_AIM,TRACKED_GRIP} from '../vendor/blood-xr/host/abi.js'
 import {Simulation} from '../dist/app/sim.js'
 import {options,profile,preferences} from '../dist/app/career.js'
 
@@ -75,17 +76,43 @@ test('swinging hands with intermittent tracking never walks the player away from
     }
   })
 })
-test('a reconnect cannot resume an old walk or turn until the stick comes back to centre',()=>{
+for(const gap of ['disconnect','loss of both poses'])test('a '+gap+' stops an old walk or turn until the stick comes back to centre',()=>{
   for(const side of [0,1])play({},{turn:2},(s,h,a)=>{
     const stick=side?'turnStick':'stick',axis=side?434:387
     h.run(30);h[stick]=[1,0];h.run(24)
     assert.ok(Math.abs(a[axis])>.15)
-    h.hand[side].connected=false;h.run(18)
+    if(gap==='disconnect')h.hand[side].connected=false
+    else h.hand[side].tracked=0
+    h.run(2)
     const stopped=a[axis]
-    h.hand[side].connected=true;h.run(42)
-    near(a[axis],stopped)
-    h[stick]=null;h.run(6);h[stick]=[1,0];h.run(24)
+    h.run(42);assert.equal(a[axis],stopped)
+    h.hand[side].connected=true;h.hand[side].tracked=TRACKED_AIM
+    h.run(42);assert.equal(a[axis],stopped)
+    h[stick]=null;h.run(6);h[stick]=[-1,0];h.run(24)
     assert.ok(Math.abs(a[axis]-stopped)>.15)
+    h.hand[side].tracked=TRACKED_GRIP
+    const moving=a[axis]
+    h.run(24);assert.ok(Math.abs(a[axis]-moving)>.15)
+  })
+})
+test('a transient pointer works alone and cannot rearm an unseen controller',()=>{
+  for(const left of [false,true])for(const connected of [false,true])play({},{left,pointing:true,turn:2},(s,h,a)=>{
+    const side=h.main,hand=h.hand[side],stick=left?'stick':'turnStick'
+    const guide=()=>h.world(a[64],.26,a[66]+.21),q=[-Math.sin(Math.PI/8),0,0,Math.cos(Math.PI/8)]
+    h.run(30)
+    hand.connected=connected;hand.tracked=0;hand.trigger=1;hand.primary=true;h[stick]=[1,0];h.run(12)
+    h.pointer={side,at:guide(),q};h.run(5)
+    assert.equal(a[56+side],4)
+    h.pointer.at=guide();h.run(16);h.pointer=null;h.frame()
+    assert.equal(a[16],1)
+    // The stick, drop button and trigger are all still held when the controller returns.
+    hand.at=guide();hand.q=q;hand.connected=true;hand.tracked=TRACKED_AIM;h.run(42)
+    assert.equal(a[52+side],6)
+    assert.equal(a[23],0)
+    near(a[387],0);near(a[434],0)
+    h[stick]=null;hand.primary=false;hand.trigger=0;h.run(6)
+    hand.trigger=1;h.run(12)
+    assert.ok(a[23]>.1)
   })
 })
 for(const fingers of [false,true])test('pause and tracking gaps release the rail without moving it, '+(fingers?'fingers':'controllers'),()=>{

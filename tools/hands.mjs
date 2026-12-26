@@ -41,7 +41,7 @@ export class Hands{
       h.last=[...h.at]
       if(this.fingers)this.joints(p,j,h,i?1:-1)
       else{
-        p[j+abi.HAND_KIND]=abi.HAND_CONTROLLER;p[j+abi.HAND_TRACKED]=abi.TRACKED_GRIP|abi.TRACKED_AIM
+        p[j+abi.HAND_KIND]=abi.HAND_CONTROLLER;p[j+abi.HAND_TRACKED]=h.tracked??(abi.TRACKED_GRIP|abi.TRACKED_AIM)
         p[j+abi.HAND_TRIGGER]=h.trigger;p[j+abi.HAND_SQUEEZE]=h.point?1:h.grab
         p[j+abi.HAND_BUTTONS]=(h.menu?abi.BTN_SECONDARY:0)|(h.primary?abi.BTN_PRIMARY:0)
         const stick=i?this.turnStick:this.stick
@@ -49,6 +49,11 @@ export class Hands{
         p.copyWithin(j+abi.HAND_AIM,j+abi.HAND_GRIP,j+abi.HAND_GRIP+7)
       }
     })
+    if(this.pointer){
+      const {side,at,q}=this.pointer
+      p[abi.IN_POINTERS]=side?abi.POINTER_RIGHT:abi.POINTER_LEFT
+      this.pose(p,abi.IN_POINTERS+1,at,q)
+    }
     this.t+=dt;this.frames++
     s.frame(this.t,dt)
     this.capture?.(s,this)
