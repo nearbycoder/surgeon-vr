@@ -1,7 +1,7 @@
 import {instruments,actions,incidents,parts,cases,modes} from './catalog.js'
 import {icon} from './icons.js'
 import {toolIcon} from './tools.js'
-import {$,$$,square,targetLabel,incidentAction,response,stationNames,messages,detail,button,task,choicesHTML,toast} from './ui.js'
+import {$,$$,square,targetLabel,incidentAction,response,stationNames,messages,detail,button,task,choicesHTML,toast,goodMessage,chartProgress,bonusLabel} from './ui.js'
 import {numberLabel,clock} from './career.js'
 import {trace} from './monitor.js'
 import {audio} from './audio.js'
@@ -136,6 +136,13 @@ export class Hud {
   }
   task(){
     const s=this.s,a=s.state,e=this.el,sandbox=s.options.mode===2
+    if(a[10]){
+      put(e['task-index'],a[16]+' / '+a[17]+' steps')
+      put(e.task,a[10]===1?'Chart complete':'Case closed')
+      put(e.hint,'')
+      this.focus.hidden=e.suggest.hidden=this.partner.hidden=true
+      return
+    }
     const d=detail(s)
     if(Math.abs(s.settings.yaw)>.23 && a[18]===2)d.hint="Move the target into the red discard pan and release."
     this.suggested=d.tool.id
@@ -145,7 +152,7 @@ export class Hud {
     this.focus.firstElementChild.textContent=targetLabel(a[18],a[20],a[21])
     this.focus.classList.toggle('cargo',[2,12,15,16].includes(a[18])&&a[21]>0)
     this.focus.hidden=sandbox||!s.settings.guide||a[10]!==0
-    e.suggest.hidden=sandbox||d.held.id===d.tool.id
+    e.suggest.hidden=sandbox||!!a[436+this.g.input.equip]
     if(!e.suggest.hidden)put(e.suggest,'Equip '+d.tool.name+'  [T]')
   }
   project(el,x,y,z){
@@ -156,7 +163,7 @@ export class Hud {
     const s=this.s,a=s.state,e=this.el,inp=this.g.input
     const m=s.options.mode,hand=inp.equip,tool=a[52+hand],current=tool+hand*32
     const i=a[11],sandbox=m===2
-    const taskId=a[79]*100000+a[21]*1000+current
+    const taskId=a[10]?-2:a[79]*100000+a[21]*1000+current
     if(this.last!==taskId){
       this.last=taskId;this.task()
     }
@@ -176,7 +183,7 @@ export class Hud {
       const p=inp.hands[1-inp.main]
       this.project(this.partner,p.x,.064,p.z)
     }
-    const pulse=a[18]===9,measuring=(pulse||[5,6].includes(a[18]))&&!sandbox
+    const pulse=a[18]===9,measuring=(pulse||[5,6].includes(a[18]))&&!sandbox&&!a[10]&&!a[400]&&i!==2&&i!==3
     this.gauge.hidden=!measuring
     if(measuring){
       this.gauge.classList.toggle('charge',pulse)
@@ -210,14 +217,14 @@ export class Hud {
         $('em',e.incident).textContent=incidentAction[i]
       }
     }
-    if(time<this.next&&time>0)return
+    if(time<this.next&&time>0&&!a[10])return
     this.next=time+.056
     if(trouble!==i){
       put($('strong',e.incident),crisis.time>=0?Math.ceil(crisis.time)+'s':'')
       put($('em',e.incident),crisis.action)
     }else if(i)put($('strong',e.incident),s.options.lesson?'':Math.ceil(a[12])+'s')
-    e.tips.hidden=!a[404]
-    if(a[404])put(e.tips,'$'+a[404]+(a[403]>1?' ×'+a[403]:''))
+    e.tips.hidden=!a[435]
+    if(a[435])put(e.tips,bonusLabel(a,'\n'))
     const words=this.g.bedside.caption(time)
     e.caption.hidden=!words
     if(words)put(e.caption,words)
@@ -226,7 +233,7 @@ export class Hud {
     put(e.bpm,Math.round(a[3])+' bpm')
     put(e.pressure,'BP '+Math.round(a[4]))
     this.ecg.clearRect(0,0,132,54)
-    trace(this.ecg,0,31,132,28,!a[7]?time*1.16:a[5],a[400]===1?'#ff5261':undefined,a[400]===1)
+    trace(this.ecg,0,31,132,28,!a[7]?time*1.16:a[5],a[3]===0?'#ff5261':undefined,a[3]===0)
     this.meters.forEach(({el,num,bar,tip},j)=>{
       put(num,Math.round(a[j])+'%')
       bar.style.width=a[j]+'%'
@@ -235,11 +242,11 @@ export class Hud {
       put(tip,!j?(sandbox?'∞':wait)+' bags':wait>0?Math.ceil(wait)+'s':'+ Refill')
       el.disabled=!j?(a[0]>=99||!a[13]):wait>0&&response[i]!==j
     })
-    put(e['task-count'],sandbox?a[37]+' removed':a[22]>1?Math.min(a[21]+1,a[22])+' / '+a[22]:'')
-    this.progress.style.width=(sandbox?a[44]:(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/Math.max(1,a[17]))*100+'%'
+    put(e['task-count'],a[10]?'':sandbox?a[37]+' removed':a[22]>1?Math.min(a[21]+1,a[22])+' / '+a[22]:'')
+    this.progress.style.width=(sandbox?a[44]:chartProgress(a))*100+'%'
     const msg=a[400]?'':a[24]&&a[25]>0?messages[a[24]]:a[35]>.035?'Step complete':''
     e.notice.hidden=!msg
-    if(msg){put(e.notice,msg);e.notice.classList.toggle('good',!a[24]||a[24]===8||a[24]===12)}
+    if(msg){put(e.notice,msg);e.notice.classList.toggle('good',!a[24]||goodMessage(a[24]))}
     const status=tool===5?'Heat '+Math.round(a[54+hand]*100)+'%':tool===6?'Tank '+Math.round(a[44]*100)+'%':
       m===11?'P2 · WASD + Space':a[56+hand]!==99?'Release to drop':(s.settings.auto&&!sandbox?'Auto equip on':'Manual tools')
     put(e['tray-info'],status)

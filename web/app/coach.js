@@ -1,7 +1,7 @@
 // What the scrub nurse says, and what the wall behind the patient says with her.
 // Captions change with the input in use. The recorded lines suit either one.
 import {actions,incidents,instruments,parts,cases} from './catalog.js'
-import {messages,response} from './ui.js'
+import {messages,response,goodMessage,chartProgress} from './ui.js'
 
 const EMPTY=15
 // Pointing uses the same rehearsal chart. The rail, handoffs and gestures
@@ -145,7 +145,7 @@ export class Coach {
         share:(index-1+(a[349]?1:0))/count,good:!!a[349],quiet:pointing&&lesson!==14&&lesson!==15}
     }
     if(a[385]>0)return {key:'measure',kicker:'Table & reach',title:'Reach straight out',body:'Both arms in front of you, as far as is comfortable. Hold still.',share:a[385]-1}
-    const share=a[17]?(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/a[17]:0
+    const share=chartProgress(a)
     const kicker=cases[s.options.id].name
     if(a[400]){
       const left=Math.ceil(a[402]),awake=a[400]===2
@@ -167,19 +167,24 @@ export class Coach {
     const title=step.label+([2,9,12,14,15].includes(a[18])?' '+part.name:'')
     const message=a[24]&&a[25]>0?messages[a[24]]:''
     let body=this.phrase(moves[step.key][0],hands),key=step.key
-    if(a[363]){
-      if([2,3,12,15,16].includes(a[18])){
-        if((a[52]!==EMPTY&&a[53]!==EMPTY)||(a[18]===3&&(a[52]!==EMPTY||a[53]!==EMPTY)&&a[52]!==3&&a[53]!==3)){
-          body=hands?'Open your hand to let go of the tool first.':'Squeeze and release the grip to let go of the tool first.'
-          this.full=true
-        }
-      }else if(!this.holds(a,step)){
-        body='Take the '+instruments[step.tool].name.toLowerCase()+' the nurse is holding out.'
+    // Use the same alternate instruments and upgrades as the action itself.
+    const tool=a[436]&&a[52]!==EMPTY?a[52]:a[437]&&a[53]!==EMPTY?a[53]:EMPTY
+    const carry=[2,12,15,16].includes(a[18]),spread=a[18]===3
+    const name=instruments[step.tool].name
+    if(carry&&a[21])body=a[18]===2?'Let go over the red pan.':'Line it up with the ring and let go.'
+    else if(!a[363]&&tool===EMPTY)body='Open Instruments in the menu. Choose '+name+'.'
+    else if(carry&&tool!==EMPTY)body=this.phrase('{hold} at the ring. Move it to the '+(a[18]===2?'red pan.':'outline.'),hands)
+    else if(spread&&tool!==EMPTY)body=this.phrase('{hold} at the middle ring. Follow the dots out to the side.',hands)
+    else if(carry||spread){
+      if(spread?a[52]!==EMPTY||a[53]!==EMPTY:!a[436]&&!a[437]){
+        body=hands?'Open your hand to let go of the tool first.':'Squeeze and release the grip to let go of the tool first.'
+        this.full=true
       }
-    }
-    return {key,kicker,title,body:message||body,share,warn:!!message&&a[24]!==8&&a[24]!==12&&a[24]!==11}
+    }else if(tool===EMPTY)body='Take the '+name.toLowerCase()+' from the nurse or the rack.'
+    else if(!a[363]&&[0,6,8,10,11,18,19].includes(a[18]))
+      body=this.phrase(a[18]===6?pointAt[13]:'{hold} at the first ring. Follow the marked path.',hands)
+    return {key,kicker,title,body:message||body,share,warn:!!message&&!goodMessage(a[24]),quiet:spread&&tool!==EMPTY}
   }
-  holds(a,step){return a[357]===99&&(a[52]!==EMPTY||a[53]!==EMPTY)||a[52]===step.tool||a[53]===step.tool}
   // Called every frame. Returns a line worth saying, or nothing.
   listen(s,time,mode){
     const a=s.state

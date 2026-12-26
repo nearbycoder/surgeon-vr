@@ -155,10 +155,13 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     let kg: f32 = if hand.tool == BARE { 0.0 } else { instrument(hand.tool).kg }
     let over = hand.tool != BARE && std.f32.abs(p.pos.x) < 0.20 && std.f32.abs(p.pos.z) < 0.20 && hand.tip.y < 0.105
     let motor = hand.tool == OP_SAW || hand.tool == OP_DRILL || hand.tool == OP_DRAIN || hand.tool == OP_LASER || hand.tool == OP_SCAN || hand.tool == OP_PULSE || hand.tool == OP_IMPLANT
-    let on: f32 = if p.held && motor && hand.cool <= 0.0 { 1.0 } else { 0.0 }
+    let fault = r.monitor.incident
+    let locked = hand.tool != BARE && (fault == 2 || fault == 3 || (fault == 4 && hand.tool == OP_IMPLANT))
+    let running = p.held && !blocked && !locked && r.monitor.code == 0 && (hand.tool != OP_DRILL || hand.cool <= 0.0)
+    let on: f32 = if running && motor { 1.0 } else { 0.0 }
     // Big motors take a moment to spin up, and longer to stop.
     hand.run += (on-hand.run)*sat(dt*(if on > 0.0 { 9.0 } else { 4.5 }))
-    hand.load += ((if p.held && over { r.grain(hand.tool,p.pos) } else { 0.0 })-hand.load)*sat(dt*16.0)
+    hand.load += ((if running && over { r.grain(hand.tool,p.pos) } else { 0.0 })-hand.load)*sat(dt*16.0)
     hand.kick = std.f32.max(0.0,hand.kick-dt*7.5)
     // Teeth in bone turn slower, and you can hear it.
     hand.spin += dt*hand.run*(1.0-0.42*hand.load)
@@ -180,11 +183,7 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
     hand.grace = if x.active { 0.18 } else { std.f32.max(0.0,hand.grace - dt) }
     r.hands[i] = hand
     if !x.active {
-        if hand.grace <= 0.0 {
-            r.cancel_grab(h)
-            if r.path_owner == h { r.path_owner = NONE }
-            if r.charging == h { r.charging = NONE; r.meter = 0.0 }
-        }
+        if hand.grace <= 0.0 { r.cancel_action(h) }
         return
     }
     if !x.held { r.hands[i].plug = false }
@@ -196,6 +195,11 @@ pub fn Round.input(mut r: Round, h: u32, x: Pointer, dt: f32) {
         return
     }
     if blocked || (!x.held && !up) { return }
+    if locked {
+        if down { r.tell(7) }
+        r.cancel_action(h)
+        return
+    }
     if r.artery.live && down && gap(p.pos,r.artery.pos) < 0.050 && gap(p.pos,r.artery.pos) < gap(p.pos,r.guide()) { r.hands[i].plug = true }
     if r.hands[i].plug { return }
     if down || p.held { r.started = true }
@@ -304,16 +308,15 @@ pub fn Round.advance(mut r: Round, points: [Pointer; 2], delta: f32) {
         else if r.started || r.opt.mode != CAREER || r.opt.id != 0 {
             r.monitor.step(dt,r.opt,r.skin.spread*(1.0-r.skin.closure),mut r.dice)
         }
-        if r.monitor.events != previous {
+        if r.monitor.events != previous && r.monitor.incident != 0 {
             r.cue(if r.monitor.incident == 9 { SFX_GHOST } else { SFX_ALARM },v(0.3,0.4,-0.42))
         }
-        if r.monitor.codes != coded {
-            for h in 0..2u32 { r.cancel_grab(h) }
-            r.artery.live = false
-            r.artery.rest = 8.0
-            r.charging = NONE
-            r.path_owner = NONE
-            r.cue(SFX_ALARM,v(0.3,0.4,-0.42))
+        if r.monitor.codes != coded || r.monitor.result != RUNNING {
+            for h in 0..2u32 { r.cancel_action(h) }
+            r.tell(0,0.0)
+            r.artery = Artery { rest:8.0 }
+            r.monitor.gush = 0.0
+            if r.monitor.codes != coded { r.cue(SFX_ALARM,v(0.3,0.4,-0.42)) }
         }
         if r.monitor.result > RECOVERED { r.cue(SFX_FAIL,r.location) }
         if r.monitor.beat && r.monitor.result == RUNNING {

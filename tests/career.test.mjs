@@ -6,7 +6,7 @@ import {catalog,checkCase} from '../tools/content.mjs'
 import {Save,cleared,daily,preferences,profile,purchase,rank,roomOpen,settle,unlocked,choices,options,nextCase,pick} from '../web/app/career.js'
 
 const fake=(p,id,mode=0,score=990)=>{
-  const state=new Float32Array(384)
+  const state=new Float32Array(464)
   state[7]=22;state[10]=1;state[27]=score;state[28]=3;state[31]=510;state[32]=27
   return {state,options:options(p,{mode,id},'2026-01-02')}
 }
@@ -96,9 +96,28 @@ test('daily challenges have stable seeds and keep practice earnings separate',()
   assert.equal(p.cash,0)
   assert.equal(cleared(p),0)
   assert.equal(p.lastDaily.best,990)
+  const yesterday=fake(p,3,10,1234)
+  yesterday.options=options(p,{mode:10},'2026-01-01')
+  assert.equal(settle(p,yesterday).record,false)
+  assert.deepEqual(p.lastDaily,{day,best:990,time:22})
   const fail=fake(p,0);fail.state[10]=3
   assert.ok(!settle(p,fail).win)
   assert.ok(!unlocked(p,cases[1]))
+})
+test('a repeated discharge only reports the tip actually paid, once',()=>{
+  const p=profile()
+  p.settings.difficulty=0
+  for(const factor of [.85,.85*.36]){
+    const s=fake(p,0),before=p.cash
+    s.state[404]=45
+    const receipt=settle(p,s)
+    assert.equal(receipt.tips,Math.round(510*factor)-Math.round(465*factor))
+    assert.equal(settle(p,s),receipt)
+    assert.equal(p.cash-before,Math.round(510*factor))
+  }
+  const restored=profile(JSON.parse(JSON.stringify(p)))
+  assert.equal(restored.records[cases[0].id].count,2)
+  assert.equal(restored.cash,p.cash)
 })
 test('save recovery, round trips and malformed input',()=>{
   const store=new Map(),storage={getItem:key=>store.get(key),setItem:(key,v)=>store.set(key,v)}

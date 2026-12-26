@@ -103,7 +103,7 @@ fn Dropped.step(mut t: Dropped, bench: Bench, dt: f32, gravity: f32) -> bool {
 fn Game.release_tool(mut g: Game, i: u64, a: bxr.interact.Actor) {
     let h = g.round.hands[i]
     if h.tool == BARE || g.round.paused || g.round.monitor.result != RUNNING { return }
-    g.round.cancel_grab(i.to_u32())
+    g.round.cancel_action(i.to_u32())
     let q = if h.pointer.active { g.bench.rot.mul(h.rot) } else { a.aim.rot }
     let center = if h.pointer.active { g.bench.world(h.tip).add(q.mul_vec3(v(0.0,0.0,0.103))) } else { a.pinch }
     let aim = g.bench.rot.mul_vec3(h.vel)
@@ -113,10 +113,8 @@ fn Game.release_tool(mut g: Game, i: u64, a: bxr.interact.Actor) {
     g.pile += 1
     g.dropped[slot] = Dropped { active:true,id:h.tool,pos:center,rot:q,vel:velocity,
         spin:anatomy.bounded(a.angular_vel.add(v(-2.6,1.94,0.6)),13.0) }
-    g.round.hands[i].tool = BARE
+    g.round.hands[i].equip(BARE)
     g.contact[i] = false
-    if g.round.charging == i.to_u32() { g.round.charging = NONE; g.round.meter = 0.0 }
-    if g.round.path_owner == i.to_u32() { g.round.path_owner = NONE }
     g.consumed[i] = true
     g.round.cue(SFX_DROP,g.bench.local(center),i.to_u32(),0.37)
 }

@@ -239,6 +239,8 @@ fn report(g: Game, mut out: [f32]) {
         for i in 0..2u64 { out[428+i] = number(g.locomotion.busy[i]) }
         if g.locomotion.teleport.aiming() is .Some(spot) { write3(mut out,430,spot.point); out[433] = number(spot.valid) } else { out[433] = 0.0 }
         out[434] = bxr.input.heading_of(g.gaze)
+        out[435] = m.bonus_points().to_f32()
+        for i in 0..2u64 { out[436+i] = number(accepts(r.target,r.hands[i].tool,r.opt)) }
     }
     for i in 0..12u64 { write3(mut out,80+i*3,r.route.p[i]) }
     for i in 0..24u64 { out[116+i] = r.chart.steps[i].to_f32() }

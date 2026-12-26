@@ -188,9 +188,9 @@ export class Game {
       })
   }
   retry(){
-    const {mode,id,shift,room,body,seed}=this.stage.sim.options
+    const {mode,id,shift,room,body,seed,day}=this.stage.sim.options
     if(this.stage.sim.options.lesson){this.start(lesson(this.save.data));return}
-    this.start(options(this.save.data,{mode,id,shift,room,body,seed}))
+    this.start(options(this.save.data,{mode,id,shift,room,body,seed},day))
   }
   next(){
     const o=this.stage.sim.options,mode=o.mode

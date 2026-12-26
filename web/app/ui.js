@@ -25,8 +25,11 @@ export const messages=[
   '','Start inside the glowing ring.','Missed the mark. Try that grip again.','Motor overheated. Release to cool it.',
   'Wrong charge. Release in the green zone.','Check the instrument in your hand.','This organ has filed a complaint.',
   'Clear the equipment fault first.','Complication resolved.','Out of blood bags.','Station unavailable.',
-  'Scan complete.','Transplant accepted.','Release before the next step.'
+  'Scan complete.','Transplant accepted.','Release before the next step.','Back in business. Resume the same step.'
 ]
+export const goodMessage=id=>[8,11,12,14].includes(id)
+export const chartProgress=a=>a[17]?Math.min(1,(a[16]+(a[21]+a[23])/Math.max(1,a[22]))/a[17]):0
+export const bonusLabel=(a,join=' · ')=>'+'+a[435]+' pts'+(a[403]>1?join+a[403]+' clean':'')
 export const failures=['','','Blood ran out','Out of oxygen','Time of death','Patient woke up']
 export const obits=['','','The cafeteria would like its mop back.','The patient has left a one-breath review.','The hospital clock is now the attending physician.','The patient took one look at your work and checked out.']
 export const incidentAction=['','Reset breaker','Unlock tools','Recall tool','Reboot arm','Use anesthesia','Reset breaker','Equip suction','Stamp invoice','Trap ghost','Use oxygen','Lock door']
@@ -49,7 +52,7 @@ export function detail(s){
   const sandbox=mode.id===2
   const time=clock(a[9]?Math.ceil(a[8]):a[7])
   return {chart,mode,step,part,tool,held,left,sandbox,time,room:rooms[a[50]],body:species[a[48]],
-    heading:sandbox?held.name:task(a[18],a[20]),hint:sandbox?held.guide:step.hint,stage:sandbox?'Free play':numberLabel(a[16]+1)+' / '+numberLabel(a[17])}
+    heading:sandbox?held.name:task(a[18],a[20]),hint:sandbox?held.guide:step.hint,stage:sandbox?'Free play':numberLabel(Math.min(a[16]+1,a[17]))+' / '+numberLabel(a[17])}
 }
 
 export class Dialog {

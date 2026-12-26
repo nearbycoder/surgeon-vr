@@ -72,7 +72,8 @@ export class Immersive {
       const c=cases[id]
       return {tag,color,species:c.species,title:c.name,line:c.patient,note:modes[m].name+' · '+c.plan.length+' steps',act}
     }
-    const again={...chart(won?'Once more':'Try again',o.mode,o.id,()=>g.retry(),won?'#48585b':undefined)}
+    const again=chart(won?'Once more':'Try again',o.mode,o.id,()=>g.retry(),won?'#48585b':undefined)
+    again.note=modes[o.mode].name+' · '+s.get('length')+' steps'
     if(o.lesson){
       const id=pick(0,p)
       this.cards=[{tag:'Again',color:'#48585b',title:'Orientation',line:'Another go with Bert.',act:()=>g.retry()},

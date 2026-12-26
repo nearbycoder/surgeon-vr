@@ -52,10 +52,8 @@ fn par(a: u32, nodes: u32) -> f32 {
 
 pub fn Round.judge(mut r: Round) {
     if r.opt.lesson || r.opt.mode == SANDBOX { return }
-    let slips = r.monitor.mistakes - std.num.min(r.monitor.mistakes,r.slips)
-    let took = r.clock - r.since
-    if slips > 0 {
-        r.monitor.streak = 0
+    let took = r.monitor.elapsed - r.since
+    if !r.monitor.clean {
         r.praise(P_MESSY,0,r.location)
         return
     }
@@ -160,10 +158,16 @@ pub fn Round.thump(mut r: Round, at: math.Vec3, hand: u32) -> bool {
     r.cue(SFX_HEART,at,NONE,1.0)
     if r.monitor.thumps == 0 {
         r.monitor.revive()
-        r.praise(P_ALIVE,25,v(0.0,0.10,-0.05))
+        r.rescued()
         r.cue(SFX_CLEAR,at,NONE,1.0)
     }
     true
+}
+
+/// Both ways back earn the same bonus. Neither advances the chart.
+pub fn Round.rescued(mut r: Round) {
+    r.praise(P_ALIVE,25,v(0.0,0.10,-0.05))
+    r.tell(14)
 }
 
 /// Where a blow has to land: anywhere on the chest, or on the head of somebody who sat up.

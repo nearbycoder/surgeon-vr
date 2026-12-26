@@ -85,6 +85,7 @@ pub struct Monitor {
     pub codes: u32 = 0
     pub cause: u32 = 0
     /// Clean steps in a row, and what they have earned.
+    pub clean: bool = true
     pub streak: u32 = 0
     pub longest: u32 = 0
     pub tips: u32 = 0
@@ -160,6 +161,13 @@ pub fn Monitor.hurt(mut m: Monitor, damage: f32) {
 pub fn Monitor.error(mut m: Monitor, damage: f32) {
     m.hurt(damage)
     m.mistakes += 1
+    m.break_streak()
+}
+
+/// A dropped objective or missed call forfeits the clean tip without extra damage.
+pub fn Monitor.break_streak(mut m: Monitor) {
+    m.clean = false
+    m.streak = 0
 }
 
 /// Station ids 1 oxygen, 2 gas, 3 reserve bag, 4 breaker, 5 recall, 6 intercom.
@@ -230,6 +238,7 @@ pub fn Monitor.events_step(mut m: Monitor, opt: Options, dt: f32, mut dice: anat
             // should never shorten the time before a penalty.
             if opt.mode == CAREER && opt.perk(7) > 0.0 { m.resolve(); return }
             m.failed_events += 1
+            m.break_streak()
             m.hurt(if m.incident == 8 { 1.0 } else { 4.0 })
             m.incident = 0
             m.event_time = 0.0
@@ -291,9 +300,9 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
         }
         if m.timed {
             m.timer = std.f32.max(0.0, m.timer - dt)
-            if m.timer <= 0.0 { m.result = TIMEOUT }
+            if m.timer <= 0.0 { m.close(TIMEOUT); return }
         }
-        if m.code_time <= 0.0 { m.result = m.cause }
+        if m.code_time <= 0.0 { m.close(m.cause) }
         return
     }
     m.grace = std.f32.max(0.0, m.grace - dt)
@@ -324,7 +333,7 @@ pub fn Monitor.step(mut m: Monitor, dt: f32, opt: Options, exposure: f32, mut di
     }
     if m.timed {
         m.timer = std.f32.max(0.0, m.timer - dt)
-        if m.timer <= 0.0 { m.result = TIMEOUT }
+        if m.timer <= 0.0 { m.close(TIMEOUT) }
     }
     if m.result != RUNNING { return }
     if m.blood <= 0.0 { m.crash(EMPTY) }
@@ -339,7 +348,8 @@ pub fn Monitor.crash(mut m: Monitor, cause: u32) {
     m.code_time = std.f32.max(8.0, 16.0 - 3.0*m.codes.to_f32())
     m.thumps = (if m.code == AWAKE { 3u32 } else { 5u32 }) + std.num.min(m.codes*2,6)
     m.codes += 1
-    m.streak = 0
+    m.break_streak()
+    m.bonus = 0.0
     m.incident = 0
     m.event_time = 0.0
     m.until = std.f32.max(m.until, 9.0)
@@ -347,6 +357,8 @@ pub fn Monitor.crash(mut m: Monitor, cause: u32) {
 
 pub fn Monitor.revive(mut m: Monitor) {
     m.code = 0
+    m.code_time = 0.0
+    m.cause = 0
     m.thumps = 0
     m.blood = std.f32.max(m.blood, 46.0)
     m.oxygen = std.f32.max(m.oxygen, 62.0)
@@ -356,12 +368,25 @@ pub fn Monitor.revive(mut m: Monitor) {
     m.stress = 0.35
     m.saves += 1
     m.mistakes += 1
-    m.bonus = 0.65
 }
+
+/// Keep the final readings and counters, retire every actionable alarm.
+fn Monitor.close(mut m: Monitor, result: u32) {
+    m.result = result
+    m.incident = 0
+    m.event_time = 0.0
+    m.code = 0
+    m.code_time = 0.0
+    m.thumps = 0
+    m.gush = 0.0
+    m.bonus = 0.0
+}
+
+pub fn Monitor.bonus_points(m: Monitor) -> u32 { 35*m.saves + m.tips*3 }
 
 pub fn Monitor.discharge(mut m: Monitor, c: Chart, opt: Options) {
     if m.result != RUNNING { return }
-    m.result = RECOVERED
+    m.close(RECOVERED)
     let penalty = m.mistakes.to_f32() * 3.0 + m.failed_events.to_f32() * 4.0
     let health = m.blood * 0.61 + m.oxygen * 0.24 + m.sleep * 0.15
     m.recovery = std.f32.clamp(health + 7.0, 1.0, 100.0).to_u32()
@@ -369,7 +394,7 @@ pub fn Monitor.discharge(mut m: Monitor, c: Chart, opt: Options) {
     let value = (m.satisfaction + m.recovery) / 2
     m.grade = if value >= 89 { 3 } else if value >= 67 { 2 } else { 1 }
     let speed = std.f32.max(0.0, c.count.to_f32()*18.0 - m.elapsed)
-    m.score = 85*c.count + value*6 + (speed*4.0).to_u32() + 35*m.saves + m.timer.to_u32()*2 + m.tips*3
+    m.score = 85*c.count + value*6 + (speed*4.0).to_u32() + m.bonus_points() + m.timer.to_u32()*2
     m.cash = 135 + c.ward * 55 + c.count * 25 + value + opt.perk(11).to_u32()*85 + m.tips
     m.rep = 8 + c.ward*2 + m.grade*3 + opt.perk(12).to_u32()*6
 }

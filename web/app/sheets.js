@@ -80,7 +80,7 @@ export function discharge(g) {
     ${v.win&&career?`<div class="receipt"><span>${v.first?'First discharge':'Repeat discharge'}</span><b>+${money(v.cash)}</b><b>+${v.rep} REP</b></div>`:''}
     ${v.referrals?.active?`<p class="unit-block">${v.referrals.completed.length?
        `${v.referrals.completed.length} referrals paid · Includes ${money(v.referrals.cash)} and ${v.referrals.rep} REP`:`${v.referrals.active} referrals in progress`}</p>`:''}
-    ${v.win&&a[404]?`<p class="unit-block">${money(a[404])} in tips${a[418]>1?` · ${a[418]} clean steps in a row`:''}${a[417]?` · Brought back ${a[417]===1?'once':a[417]+' times'}`:''}</p>`:''}
+    ${v.win&&a[435]?`<p class="unit-block">${a[435]} bonus points${v.tips?` · Pay includes ${money(v.tips)} in tips`:''}${a[418]>1?` · ${a[418]} clean steps in a row`:''}${a[417]?` · Brought back ${a[417]===1?'once':a[417]+' times'}`:''}</p>`:''}
     ${v.win&&career&&ahead(g.save.data)[0]?`<p class="unit-block next-goal"><span>Next</span> ${ahead(g.save.data)[0].join(' · ')}</p>`:''}
     ${v.promotion?`<div class="promotion">Promoted to ${rank(g.save.data)}</div>`:''}
     <div class="sheet-actions">${button('leave','Admissions','exit')}${win?button('next',main,'arrow','hot'):button('retry','Try again','left','hot')}</div>

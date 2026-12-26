@@ -123,7 +123,6 @@ pub struct Round {
     pub artery: Artery = Artery {}
     /// What the last step earned, and how it is being kept score of.
     pub said: Praise = Praise {}
-    pub slips: u32 = 0
     pub since: f32 = 0.0
     /// Trouble has its own dice, so that a gorier setting is never an unluckier one.
     pub fate: anatomy.Dice = anatomy.Dice {}
@@ -236,8 +235,8 @@ pub fn Round.prepare(mut r: Round, first: bool) {
     r.charging = NONE
     r.meter = 0.0
     r.stage_id += 1
-    r.slips = r.monitor.mistakes
-    r.since = r.clock
+    r.monitor.clean = true
+    r.since = r.monitor.elapsed
     if s.action == OP_SCAN && r.parts[j].status != anatomy.REMOVED { r.parts[j].hidden = true }
     if s.action == OP_IMPLANT || s.action == OP_GRAFT { r.stock(s.item) }
     if s.action == OP_SET {
@@ -260,7 +259,7 @@ pub fn Round.prepare(mut r: Round, first: bool) {
     }
     for i in 0..2u64 {
         let main = (i == 0) == r.opt.left
-        if (main || r.opt.mode == COOP) && (first || r.opt.auto_tool) && !r.physical { r.hands[i].tool = tool_for(s.action) }
+        if (main || r.opt.mode == COOP) && (first || r.opt.auto_tool) && !r.physical { r.hands[i].equip(tool_for(s.action)) }
         if r.hands[i].pointer.held { r.hands[i].waiting = true }
         r.hands[i].latched = false
         r.hands[i].job = false
@@ -315,10 +314,8 @@ pub fn Round.finish_step(mut r: Round, hand: u32) {
     r.monitor.bonus = 0.65
     r.monitor.stress *= 0.68
     if r.opt.mode == SPEED { r.monitor.timer += 1.0 }
-    r.ttl = 0.0
+    r.tell(0,0.0)
     if r.progress >= r.chart.count {
-        r.artery.live = false
-        r.monitor.gush = 0.0
         r.monitor.discharge(r.chart,r.opt)
         r.cue(SFX_WIN, r.location)
     } else {
@@ -343,8 +340,10 @@ pub fn Round.station(mut r: Round, station: u32) {
     r.pressed[station.to_u64()-1] = 0.21
     if r.opt.lesson && station == 4 && r.monitor.incident == 0 { r.cue(SFX_GAS,v(0.31,0.2,-0.28)); return }
     let was = r.monitor.incident
+    let code = r.monitor.code
     if r.monitor.station(station, r.opt) {
         r.cue(if station <= 3 { SFX_GAS } else { SFX_TICK }, v(-0.31,0.2,-0.28))
+        if code != 0 && r.monitor.code == 0 { r.rescued() }
         if was > 0 && r.monitor.incident == 0 { r.tell(8) }
         if station == 5 {
             for i in 0..9u64 {

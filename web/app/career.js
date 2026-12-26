@@ -182,11 +182,15 @@ export function settle(p,s){
       count:1+(prev?.count||0),stars:Math.max(a[28],prev?.stars||0)}
     const factor=[.85,1,1.22][s.options.settings.difficulty]*(prev?.count ? .36 : 1)
     result.referrals=advanceUnits(p,c,a[28])
-    result.cash=Math.round(a[31]*factor)+result.referrals.cash
+    const payout=Math.round(a[31]*factor)
+    result.tips=payout-Math.round((a[31]-(a[404]||0))*factor)
+    result.cash=payout+result.referrals.cash
     result.rep=Math.round(a[32]*factor)+result.referrals.rep
     p.cash+=result.cash;p.rep+=result.rep
     if(rank(p)!==before)result.promotion=rank(p)
   }else if(mode===10){
+    // Retrying yesterday's chart must leave today's best intact.
+    if(p.lastDaily?.day>day){result.record=false;return result}
     const last=p.lastDaily?.day===day?p.lastDaily:null
     result.record=score>(last?.best||0)
     p.lastDaily={day,best:Math.max(score,last?.best||0),time:Math.min(time,last?.time??Infinity)}

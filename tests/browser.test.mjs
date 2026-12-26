@@ -110,11 +110,59 @@ for(const touch of [false,true])test((touch?'Touch':'Mouse')+' completes a full 
   const cash=await p.evaluate(()=>game.save.data.cash)
   assert.ok(cash>0)
   assert.equal(await state(p,'result'),1)
+  assert.equal(await p.locator('#task-index').textContent(),'3 / 3 steps')
+  assert.equal(await p.locator('.task-progress i').evaluate(e=>e.style.width),'100%')
+  assert.equal(await p.locator('#incident').isVisible(),false)
+  assert.match(await p.locator('#dialog').textContent(),/bonus points · Pay includes \$\d+ in tips/)
   await p.reload()
   await p.waitForFunction(()=>document.querySelector('#admit h2')?.textContent)
   assert.match(await p.locator('#wallet').textContent(),new RegExp(String(cash)))
   assert.notEqual(await p.locator('#admit h2').textContent(),original)
   assert.ok(await widthOk(p))
+})
+
+test('an expired daily chart retries the same patient and a rescue keeps its place',async t=>{
+  const p=await web.page(t,{width:960,height:640,scale:.5})
+  const patient=()=>p.evaluate(()=>{
+    const {day,id,seed}=game.stage.sim.options
+    return {day,id,seed}
+  })
+  await p.evaluate(async()=>{
+    const {options}=await import('./app/career.js')
+    await game.start(options(game.save.data,{mode:10},'2020-01-01'))
+  })
+  const previous=await patient()
+  // Pass idle time in the real simulation. The game still handles the
+  // transition, dialog, retry button and browser storage on its own.
+  await p.evaluate(()=>{
+    const s=game.stage.sim
+    for(let i=0;i<6000&&!s.get('result');i++)s.flat(i/30,1/30)
+  })
+  await p.locator('#dialog.result').waitFor()
+  assert.equal(await p.locator('#incident').isVisible(),false)
+  assert.equal(await p.locator('#focus').isVisible(),false)
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('vital-error:1')).runs),1)
+  await p.getByRole('button',{name:'Try again'}).click()
+  await p.waitForFunction(()=>game.input.live)
+  assert.deepEqual(await patient(),previous)
+  assert.deepEqual(await p.evaluate(()=>{
+    const s=game.stage.sim
+    return [s.get('progress'),s.get('incident'),s.state[400],s.state[435],game.save.data.cash]
+  }),[0,0,0,0,0])
+  await p.evaluate(async()=>{
+    const {options}=await import('./app/career.js')
+    await game.start(options(game.save.data,{mode:5,id:20,seed:423}))
+    const s=game.stage.sim
+    for(let i=0;i<5000&&!s.state[400];i++)s.flat(i/30,1/30)
+  })
+  await p.waitForFunction(()=>game.stage.sim.state[400]===2)
+  await p.locator('#incident').click()
+  await p.waitForFunction(()=>game.stage.sim.state[400]===0)
+  await p.locator('#notice').filter({hasText:'Resume the same step'}).waitFor()
+  assert.equal(await state(p,'progress'),0)
+  assert.equal(await state(p,'saves'),1)
+  assert.equal(await state(p,'bonus'),0)
+  assert.equal(await p.locator('#tips').textContent(),'+110 pts')
 })
 
 test('sandbox supplies, triggerable events, pause, restart and entrance',async t=>{

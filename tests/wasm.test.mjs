@@ -5,6 +5,7 @@ import {pilot} from '../tools/pilot.mjs'
 import {Simulation,Camera,defaults} from '../dist/app/sim.js'
 import {cases,parts,shop} from '../dist/app/catalog.js'
 import {settle,profile,options,purchase,rank} from '../dist/app/career.js'
+import {Coach} from '../dist/app/coach.js'
 import * as abi from '../dist/bxr/host/abi.js'
 
 const module=compiled()
@@ -58,6 +59,47 @@ test('Wasm career, 40 consecutive admissions, equipment upgrades and settlements
   assert.equal(p.wins,cases.length)
   for(let id=0;id<15;id++)assert.ok(events.has(id),'missing instrument sound '+id)
 })
+test('a fault while charging releases the objective to the other hand',()=>{
+  const s=new Simulation(module,{mode:9,id:20,seed:6}),d=pilot(s,30),coach=new Coach()
+  try{
+    for(let i=0;i<3;i++)d.task()
+    assert.equal(s.get('action'),9)
+    const x=d.guide()
+    while(d.elapsed<4.7)d.step(x)
+    d.step(x,true,7)
+    assert.ok(s.get('meter')>0)
+    d.step(x,true,9)
+    assert.equal(coach.prompt(s).key,'alarm2')
+    d.step(x,false,2)
+    s.station(4);d.step(x,false,4)
+    assert.deepEqual([s.get('incident'),s.get('meter'),s.get('mistakes')],[0,0,0])
+    s.tool(0,9);s.point(0,...x,true);d.step(x,false,26)
+    s.point(0,...x,false);d.step(x)
+    assert.equal(s.get('progress'),4)
+    while(!s.get('result'))d.task()
+    assert.equal(s.get('result'),1)
+    assert.equal(s.state[435],s.get('saves')*35+s.state[404]*3)
+  }finally{s.free()}
+})
+
+test('the coach recognises a backup tool and the actual drop target',()=>{
+  const s=new Simulation(module,{id:0}),d=pilot(s),coach=new Coach()
+  try{
+    s.tool(0,1);s.tool(1,12);d.step(d.guide())
+    assert.deepEqual([...s.state.slice(436,438)],[0,1])
+    assert.match(coach.prompt(s).body,/trigger.*red pan/)
+    const original=d.guide()
+    d.step(original,true,3)
+    d.step(original,false)
+    assert.match(coach.prompt(s).body,/Missed/)
+    d.step(d.guide(),true,3)
+    assert.match(coach.prompt(s).body,/Let go over the red pan/)
+    d.step(d.guide(),false)
+    assert.equal(s.get('progress'),1)
+    assert.match(coach.prompt(s).body,/trigger.*spill|ring.*spill/i)
+  }finally{s.free()}
+})
+
 test('zero gore clears the current field, and all donors can be swapped into a single sandbox',()=>{
   const s=new Simulation(module,{mode:2,id:4,settings:{gore:2}})
   try{

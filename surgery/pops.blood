@@ -75,7 +75,9 @@ fn Pops.animate(mut p: Pops, mut w: bxr.World, r: Round, b: Bench, eye: math.Vec
             p.all[i].title.set_int(mut w,streaked(said.id,said.seq),r.monitor.streak.to_i64())
         } else { p.all[i].title.set(mut w,cheer(said.id,said.seq)) }
         p.all[i].title.set_color(mut w,hue)
-        if said.tip > 0 { p.all[i].tip.set_int(mut w,"+$",said.tip.to_i64()) } else { p.all[i].tip.set(mut w," ") }
+        if said.tip == 0 { p.all[i].tip.set(mut w," ") }
+        else if r.opt.mode == CAREER { p.all[i].tip.set_int(mut w,"+$",said.tip.to_i64()) }
+        else { p.all[i].tip.set_int(mut w,"+",(said.tip*3).to_i64()) }
         // One at a time. Whatever was still up makes way.
         for k in 0..p.all.len() { p.all[k].age = std.f32.max(p.all[k].age,POP_LIFE-0.10) }
         p.all[i].age = 0.0

@@ -97,7 +97,7 @@ pub fn Round.contact(mut r: Round, h: u32, a: u32, p: math.Vec3) {
 
 pub fn Round.charge(mut r: Round, h: u32, elapsed: f32, at: bool, released: bool) {
     if r.charging != NONE && r.charging != h { return }
-    if r.charging == NONE && !at { return }
+    if r.charging == NONE && (!at || released) { return }
     if r.charging == NONE {
         r.charging = h
         r.cue(OP_PULSE, r.guide(),h,0.83)
@@ -123,12 +123,6 @@ pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool
     let i = h.to_u64()
     let hand = r.hands[i]
     if !accepts(r.target, hand.tool, r.opt) { return false }
-    let field = if hand.tool == BARE { 0 } else { r.monitor.incident }
-    if field == 2 || field == 3 || (field == 4 && hand.tool == OP_IMPLANT) {
-        if down { r.tell(7) }
-        if up { r.cancel_grab(h) }
-        return true
-    }
     if hand.cargo != NONE {
         if up { r.drop(h) }
         return true
@@ -139,6 +133,7 @@ pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool
     let tol = tolerance(a,r.opt) * (if hand.pointer.steady { 1.15 } else { 1.0 })
     let at = near(p,goal,tol) || near(hand.pointer.pos,goal,tol*0.94) ||
         (hand.tool == BARE && a == OP_LIFT && r.pick(p) == r.target.slot)
+    if at && !up && r.message > 0 && r.message <= 5 && (r.message != 3 || hand.cool <= 0.0) { r.tell(0,0.0) }
     if carrying(a) {
         if r.path_owner != NONE && r.path_owner != h { return true }
         if hand.tool == BARE && !hand.closing() { return true }
@@ -156,7 +151,7 @@ pub fn Round.guided(mut r: Round, h: u32, dt: f32, down: bool, up: bool) -> bool
         return true
     }
     if a == OP_DRILL || a == OP_DRAIN {
-        if !up && at && hand.cool <= 0.0 {
+        if !up && at && (a != OP_DRILL || hand.cool <= 0.0) {
             if a == OP_DRILL {
                 let cold = r.opt.perk(3) > 0.0
                 r.hands[i].heat += dt * (if cold { 0.56 } else { 0.97 })
@@ -221,11 +216,13 @@ pub fn Round.vacuum(mut r: Round, h: u32, dt: f32) {
     let p = hand.tip
     let take = r.fluid.vacuum(p,dt,0.096)
     r.reservoir = sat(r.reservoir + take * 8.0)
-    if std.f32.abs(p.x) < 0.455 && std.f32.abs(p.z) < 0.26 {
+    let over = std.f32.abs(p.x) < 0.455 && std.f32.abs(p.z) < 0.26 && std.f32.abs(p.y-0.04) < 0.135
+    if over {
         r.monitor.spill = std.f32.max(0.0,r.monitor.spill-dt*2.3)
+        if gap(p,r.location) < 0.14 { r.monitor.leak = std.f32.max(0.0,r.monitor.leak-dt*0.68) }
     }
-    if gap(p,r.location) < 0.14 { r.monitor.leak = std.f32.max(0.0,r.monitor.leak-dt*0.68) }
-    if r.monitor.incident == 7 && hand.time > 0.54 { r.monitor.resolve(); r.tell(8) }
+    if !over || r.monitor.incident != 7 { r.hands[h.to_u64()].time = 0.0 }
+    else if hand.time > 0.54 { r.monitor.resolve(); r.tell(8) }
     if hand.delay <= 0.0 {
         r.cue(OP_DRAIN,p,h,0.67)
         r.hands[h.to_u64()].delay = 0.94

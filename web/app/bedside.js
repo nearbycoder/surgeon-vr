@@ -9,6 +9,7 @@ export class Bedside{
   constructor(){this.feel=new Feel();this.patient=new Patient();this.line=null}
   begin(s){
     this.feel.reset()
+    audio.shush()
     this.patient.begin(s.state[48],parts)
     this.line=null;this.busy=0
     s.talk(0)

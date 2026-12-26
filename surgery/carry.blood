@@ -48,17 +48,34 @@ pub fn Round.cancel_grab(mut r: Round, hand: u32) {
     r.hands[i].job = false
 }
 
-pub fn Round.choose(mut r: Round, hand: u32, tool: u32) {
-    if hand >= 2 || tool >= TOOL_COUNT || r.hands[hand.to_u64()].tool == tool { return }
+/// A locked instrument cannot keep the other hand off a trace or charge.
+pub fn Round.cancel_action(mut r: Round, hand: u32) {
     r.cancel_grab(hand)
-    let i = hand.to_u64()
     if r.charging == hand { r.charging = NONE; r.meter = 0.0 }
     if r.path_owner == hand { r.path_owner = NONE }
-    r.hands[i].tool = tool
+    let i = hand.to_u64()
     r.hands[i].time = 0.0
-    r.hands[i].delay = 0.0
-    r.hands[i].waiting = r.hands[i].pointer.held
     r.hands[i].latched = false
+    r.hands[i].waiting = r.hands[i].pointer.held
+}
+
+/// A newly equipped motor starts at rest, even on automatic changes.
+pub fn Hand.equip(mut h: Hand, tool: u32) {
+    if h.tool == tool { return }
+    h.tool = tool
+    h.delay = 0.0
+    h.run = 0.0
+    h.load = 0.0
+    h.kick = 0.0
+    h.jaw = 0.0
+}
+
+pub fn Round.choose(mut r: Round, hand: u32, tool: u32) {
+    if hand >= 2 || tool >= TOOL_COUNT || r.hands[hand.to_u64()].tool == tool { return }
+    r.cancel_action(hand)
+    let i = hand.to_u64()
+    r.hands[i].equip(tool)
+    if r.message == 5 && accepts(r.target,tool,r.opt) { r.tell(0,0.0) }
     r.cue(SFX_PAN, r.hands[i].tip, hand, 0.38)
 }
 
@@ -131,6 +148,7 @@ pub fn Round.drop(mut r: Round, h: u32) {
         }
         if !inside {
             r.cancel_grab(h)
+            if !r.opt.lesson { r.monitor.break_streak() }
             r.tell(2)
             return
         }

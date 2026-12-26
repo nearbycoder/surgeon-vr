@@ -74,7 +74,7 @@ export class Monitor {
       for(let i=15;i<309;i+=16) { c.moveTo(i,y);c.lineTo(i,y+63) }
       for(let i=0;i<5;i++){ c.moveTo(15,y+i*16);c.lineTo(303,y+i*16) }
       c.stroke()
-      if(j===0) trace(c,16,y+40,283,44,a[10]===6||!a[7]?time*1.106:a[5],a[400]===1?'#ff4b52':col,a[400]===1)
+      if(j===0) trace(c,16,y+40,283,44,a[10]===6||!a[7]?time*1.106:a[5],a[3]===0?'#ff4b52':col,a[3]===0)
       else{
         c.beginPath()
         for(let i=0;i<284;i+=2) {
@@ -91,6 +91,7 @@ export class Monitor {
   }
   sensor(s) {
     const a=s.state
+    if(a[10]||a[400])return -1
     for(let i=0;i<2;i++) if((a[52+i]===10||a[52+i]===11) && a[237+i]) return i
     const main=Number(!s.settings.left)
     if((a[18]===10||a[18]===11)&&s.xr&&a[52+main]===a[18])return main

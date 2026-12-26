@@ -207,7 +207,7 @@ fn Game.physical(mut g: Game, on: bool) {
     g.contact = [false;2]
     g.below = [false;2]
     for i in 0..2u64 {
-        g.round.cancel_grab(i.to_u32())
-        g.round.hands[i].tool = if on { BARE } else if (i == 0) == g.round.opt.left || g.round.opt.mode == COOP { tool_for(g.round.target.action) } else { OP_LIFT }
+        g.round.cancel_action(i.to_u32())
+        g.round.hands[i].equip(if on { BARE } else if (i == 0) == g.round.opt.left || g.round.opt.mode == COOP { tool_for(g.round.target.action) } else { OP_LIFT })
     }
 }

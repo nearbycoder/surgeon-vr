@@ -2,7 +2,7 @@
 // same coordinates as the labels, shared between gaze, hands and controllers.
 import {staff,benefits,tierNames,jobOffer,unitOffer} from './units.js'
 import {wards,parts,rooms,shop,modes,instruments,cases,incidents,species} from './catalog.js'
-import {failures,obits,detail} from './ui.js'
+import {failures,obits,detail,bonusLabel} from './ui.js'
 import {money,offer,rank,cleared,clock,ahead} from './career.js'
 import {shapes} from './tools.js'
 
@@ -84,7 +84,7 @@ export class Board {
     // The wall is a texture upload, so it only changes when its words do.
     const said=mode==='play'||mode==='result'?game.bedside.caption(time):''
     const since=mode==='result'?Math.min(26,Math.floor((time-this.host.shown)*10)):0
-    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,said,a[403],a[404],Math.round(p.share*150),a[348],...[0,1,2,3].map(i=>Math.round(a[i])),
+    const key=p?[p.kicker,p.title,p.body,p.urgent,p.good,p.warn,said,a[403],a[435],Math.round(p.share*150),a[348],...[0,1,2,3].map(i=>Math.round(a[i])),
       Math.floor(a[9]?a[8]:a[7])].join('|'):mode+':'+a[79]+game.terminal+said+since
     if(!this.dirty&&(key===this.last||time<this.until))return false
     this.dirty=false;this.last=key;this.until=time+.1
@@ -119,7 +119,7 @@ export class Board {
     // What the patient says takes the top line for as long as it lasts.
     if(said)this.text(said,44,62,42,'#ffe9bd',lesson?700:860)
     else this.text(p.kicker.toUpperCase(),44,62,34,p.danger?'#ffb9c0':p.urgent!==undefined?amber:mint,680,'left','Plex')
-    if(a[404]&&!said)this.text('$'+a[404]+(a[403]>1?'  ×'+a[403]:''),1010,62,44,mint,250,'right','Barlow')
+    if(a[435]&&!said)this.text(bonusLabel(a),1010,62,38,mint,280,'right','Barlow')
     if(!lesson)this.text((a[9]?clock(Math.ceil(a[8])):clock(a[7])),1204,62,44,a[9]&&a[8]<20?red:text,300,'right','Plex')
     else this.text(a[351]===2?'MENU: OPEN PALM TO FACE':'MENU: B OR Y',1204,62,28,dim,460,'right','Plex')
     const wide=p.urgent!==undefined?920:1160
@@ -289,7 +289,8 @@ export class Board {
     this.wrap(lesson?'Bert is up and walking. We have let him believe that was planned.':v.win?d.chart.discharge:obits[a[10]],44,272,42,'#d9e8e2',1160,1.24,2)
     if(!lesson){
       const roll=Math.min(1,Math.max(0,(t-.3)/1.5))
-      const line=v.win?[['Score',Math.round(a[27]*roll)],['Tips',a[404]?money(a[404]*roll)+(a[418]>1?'  ×'+a[418]:''):'—'],['Time',clock(a[7])],['Paid',v.cash?'+'+money(v.cash*roll):'—']]:
+      const award=v.cash?['Paid','+'+money(v.cash*roll)]:['Best streak',a[418]]
+      const line=v.win?[['Score',Math.round(a[27]*roll)],['Bonus pts','+'+Math.round(a[435]*roll)],['Time',clock(a[7])],award]:
         [['Steps',a[16]+' / '+a[17]],['Mistakes',a[26]],['Blood',Math.round(a[0])+'%'],['Time',clock(a[7])]]
       line.forEach(([k,n],i)=>{
         this.text(k,44+i*294,396,29,dim,270);this.text(n,44+i*294,448,52,text,270,'left','Barlow')
