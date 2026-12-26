@@ -192,6 +192,41 @@ test('bare hands can leave the table, turn round and come back without a thumbst
     assert.ok(Math.hypot(a()[387]-still[0],a()[388]-still[1])<.02)
   })
 })
+test('losing sight of the free hand cannot finish a teleport during a tool exchange',()=>{
+  for(const [i,eye,rate] of [[0,1.12,120],[1,1.62,72]])play(options(veteran(),{id:1,seed:4}),{fingers:true,eye,rate},(s,h)=>{
+    const a=h.a,hand=h.hand[i],side=i?1:-1
+    const pose=()=>[a[387],a[388],a[434]],home=pose()
+    const still=()=>assert.deepEqual(pose(),home)
+    h.run(32);h.take(1-i);still()
+    // Seated players can aim beside and a little behind the stool.
+    hand.at=[side*.33,eye-.21,-.12];h.run(16)
+    h.shape(i,{index:0,rest:1,thumb:1,q:h.upright(i,-side*2.4,-.73)},.3);h.run(40)
+    assert.equal(a[433],1);assert.ok(a[432]>.3)
+    // Lose the last sample of a 50 ms close, then come back open.
+    hand.sign.thumb=0;h.run(Math.ceil(rate*.05)-1)
+    assert.equal(a[433],1)
+    hand.connected=false;h.run(Math.round(rate*.18));still()
+    hand.connected=true;hand.sign=null;h.run(24);still()
+    assert.equal(a[52+1-i],0)
+    h.release(1-i);h.away(1-i);h.take(i);still()
+    assert.deepEqual([a[52+i],a[52+1-i],a[357]],[0,BARE,99])
+  })
+})
+test('a smooth thumb turn stops at the last observed pose and needs a fresh upright thumb',()=>{
+  play(options(veteran({turn:2}),{id:0,seed:4}),{fingers:true,eye:1.12},(s,h)=>{
+    const a=h.a,hand=h.hand[1]
+    hand.at=[.33,h.eye-.21,-.12];h.run(24)
+    const thumb=roll=>h.shape(1,{index:1,rest:1,thumb:1,q:h.upright(1,0,0,roll)},.25)
+    thumb(0);h.run(24);thumb(1);h.run(12)
+    hand.connected=false;h.frame() // The rig applies the last visible frame's turn here.
+    const yaw=a[434]
+    assert.ok(Math.abs(yaw)>.2)
+    h.run(12);assert.equal(a[434],yaw)
+    hand.connected=true;h.run(30);assert.equal(a[434],yaw)
+    thumb(0);h.run(24);thumb(1);h.run(12)
+    assert.ok(Math.abs(a[434]-yaw)>.2)
+  })
+})
 test('orientation waits. Doing nothing never finishes a lesson, harms Bert or ends the case',()=>{
   play(lesson(profile()),{},(s,h)=>{
     h.reach(0,h.world(-.3,-.1,.3));h.reach(1,h.world(.3,-.1,.3))
