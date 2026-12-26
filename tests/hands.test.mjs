@@ -227,6 +227,32 @@ test('a smooth thumb turn stops at the last observed pose and needs a fresh upri
     assert.ok(Math.abs(a[434]-yaw)>.2)
   })
 })
+test('switching thumbs between seated handoffs requires a continuous gesture or a fresh start',()=>{
+  for(const lost of [false,true])play(options(veteran({turn:2}),{id:1,seed:4}),{fingers:true,eye:1.12,rate:90},(s,h)=>{
+    const a=h.a,[left,right]=h.hand
+    const thumb=(i,roll)=>{h.hand[i].sign={index:.95,rest:.9,thumb:1,q:h.upright(i,0,0,roll)}}
+    h.run(40);h.take(1);h.release(1);h.away(1)
+    left.at=[-.33,.94,-.12];right.at=[.33,.94,-.12];h.run(20)
+    thumb(0,0);thumb(1,0);h.run(43)
+    assert.deepEqual([a[428],a[429],a[357]],[1,1,0])
+    thumb(0,-1);h.run(22)
+    right.connected=!lost;h.run(13)
+    right.connected=true;thumb(1,1);h.run(13)
+    assert.ok(a[434]>.5,'the left thumb is steering')
+    left.sign=null;h.run(22)
+    const yaw=a[434]
+    h.run(36)
+    if(lost){
+      assert.equal(a[434],yaw,'a returning tilted thumb stays idle')
+      thumb(1,0);h.run(29);thumb(1,1);h.run(31)
+    }
+    assert.ok(a[434]<yaw-.2,'the right thumb can take over deliberately')
+    right.sign=null;h.run(20)
+    const stopped=a[434]
+    h.take(0)
+    assert.deepEqual([a[434],a[52],a[53],a[357]],[stopped,0,BARE,99])
+  })
+})
 test('orientation waits. Doing nothing never finishes a lesson, harms Bert or ends the case',()=>{
   play(lesson(profile()),{},(s,h)=>{
     h.reach(0,h.world(-.3,-.1,.3));h.reach(1,h.world(.3,-.1,.3))
