@@ -64,7 +64,7 @@ fn play_chart(opt: Options) {
         let a = r.target.action
         perform(mut r)
         if r.progress != i+1 {
-            let _ = std.dbg("case ${opt.id} mode ${opt.mode} step ${i} action ${a} node ${r.node} message ${r.message} event ${r.monitor.incident} result ${r.monitor.result}",0)
+            let _ = dbg("case ${opt.id} mode ${opt.mode} step ${i} action ${a} node ${r.node} message ${r.message} event ${r.monitor.incident} result ${r.monitor.result}")
             assert false
         }
     }

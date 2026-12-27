@@ -9,7 +9,7 @@ export const root = fileURLToPath(new URL('../',import.meta.url))
 export function blood(...args) {
   const PATH = [join(homedir(),'.blood/bin'), process.env.PATH, '/opt/homebrew/opt/lld/bin'].join(delimiter)
   const p = spawnSync('blood', args, {cwd:root,stdio:'inherit',env:{...process.env,PATH}})
-  if (p.error) throw new Error('Install Blood 0.0.19 first. See README.md.', {cause:p.error})
+  if (p.error) throw new Error('Install Blood 0.0.24 first. See README.md.', {cause:p.error})
   if (p.status) process.exit(p.status)
 }
 export function build() {
